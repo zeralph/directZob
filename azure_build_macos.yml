@@ -20,7 +20,7 @@ steps:
       export PATH="/opt/homebrew/bin:$PATH"
     fi
     command -v brew
-    for package in cmake wxwidgets googletest; do
+    for package in cmake googletest; do
       if ! brew list --versions "$package" > /dev/null; then
         echo "Missing Homebrew package: $package"
         exit 1
@@ -28,8 +28,7 @@ steps:
     done
     cmake -S . -B "$(Agent.TempDirectory)/directzob-cmake" \
       -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
-      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=ON \
-      -DwxWidgets_CONFIG_EXECUTABLE="$(brew --prefix wxwidgets)/bin/wx-config" \
+      -DDIRECTZOB_BUILD_EDITOR=OFF -DDIRECTZOB_BUILD_TESTS=ON \
       -DCMAKE_PREFIX_PATH="$(brew --prefix googletest)"
     cmake --build "$(Agent.TempDirectory)/directzob-cmake" --parallel 2
   displayName: Configure and build with CMake

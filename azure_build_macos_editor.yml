@@ -1,0 +1,35 @@
+trigger:
+  batch: false
+  branches:
+    include:
+    - cmake_transition
+
+pr: none
+
+pool:
+  name: directzob-macos-arm64
+  demands:
+  - Agent.OS -equals Darwin
+  - Agent.OSArchitecture -equals ARM64
+
+steps:
+- script: |
+    set -eu
+    test "$(uname -m)" = arm64
+    if ! command -v brew > /dev/null && [ -x /opt/homebrew/bin/brew ]; then
+      export PATH="/opt/homebrew/bin:$PATH"
+    fi
+    command -v brew
+    for package in cmake wxwidgets; do
+      if ! brew list --versions "$package" > /dev/null; then
+        echo "Missing Homebrew package: $package"
+        exit 1
+      fi
+    done
+    cmake -S . -B "$(Agent.TempDirectory)/directzob-cmake" \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=OFF \
+      -DwxWidgets_CONFIG_EXECUTABLE="$(brew --prefix wxwidgets)/bin/wx-config"
+    cmake --build "$(Agent.TempDirectory)/directzob-cmake" \
+      --target DirectZobEditor --parallel 2
+  displayName: Configure and build the wxWidgets editor

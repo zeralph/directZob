@@ -1,41 +1,43 @@
-# Universal Windows Platform
-# Build a Universal Windows Platform project using Visual Studio.
-# Add steps that test and distribute an app, save build artifacts, and more:
-# https://aka.ms/yaml
+trigger:
+  batch: false
+  branches:
+    include:
+    - cmake_transition
 
-trigger: none
 pr: none
 
 pool:
-  vmImage: 'windows-latest'
-
-variables:
-  #solution: './DirectZobEngine/build/**/*.sln'
-  solution: './DirectZobEditor.sln'
-  buildPlatform: 'x86|x64|ARM'
-  buildConfiguration: 'Release'
-  appxPackageDir: '$(build.artifactStagingDirectory)\AppxPackages\\'
+  vmImage: windows-2022
 
 steps:
-- task: UsePythonVersion@0
-  inputs:
-    versionSpec: '3.10'
+- pwsh: |
+    $ErrorActionPreference = 'Stop'
+    $wxRoot = Join-Path $env:AGENT_TEMPDIRECTORY 'wxWidgets'
+    git clone --branch v3.2.6 --depth 1 --recurse-submodules --shallow-submodules `
+      https://github.com/wxWidgets/wxWidgets.git $wxRoot
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-#- script: python -m pip install --upgrade pip setuptools
-#  displayName: 'Install pyhton tools'
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vsRoot = & $vswhere -latest -products '*' `
+      -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if (-not $vsRoot) { throw 'Visual Studio C++ tools were not found.' }
+    $devCmd = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
+    $wxBuild = Join-Path $wxRoot 'build\msw'
+    $command = 'call "{0}" -arch=x64 -host_arch=x64 && cd /d "{1}" && nmake /f makefile.vc BUILD=release TARGET_CPU=X64' -f $devCmd, $wxBuild
+    cmd.exe /c $command
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  displayName: Build wxWidgets
 
-- script: python -m pip install git+https://chromium.googlesource.com/external/gyp
-  displayName: 'Install gyp gyp-next'
-
-#- script: gyp ./DirectZobEngine/DirectZob.gyp --depth=. --generator-output=./DirectZobEngine/build/DirectZob/ -f msvs -G msvs_version=2017 -d all
-#  displayName: 'Generate sln'
-
-- script: generate_sln.bat
-  workingDirectory: ./DirectZobEngine/
-  displayName: 'Generate sln'
-
-- task: VSBuild@1
-  inputs:
-    solution: '$(solution)'
-    configuration: '$(buildConfiguration)'
-    msbuildArgs: '/p:AppxBundlePlatforms="$(buildPlatform)" /p:AppxPackageDir="$(appxPackageDir)" /p:AppxBundle=Always /p:UapAppxPackageBuildMode=StoreUpload'
+- pwsh: |
+    $ErrorActionPreference = 'Stop'
+    $wxRoot = Join-Path $env:AGENT_TEMPDIRECTORY 'wxWidgets'
+    $buildDir = Join-Path $env:AGENT_TEMPDIRECTORY 'directzob-cmake'
+    cmake -S . -B $buildDir -G 'Visual Studio 17 2022' -A x64 `
+      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=OFF `
+      "-DwxWidgets_ROOT_DIR=$wxRoot" "-DwxWidgets_LIB_DIR=$wxRoot/lib/vc_x64_lib"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    cmake --build $buildDir --config Release --target DirectZobEditor --parallel 2
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  workingDirectory: $(Build.SourcesDirectory)
+  displayName: Configure and build the wxWidgets editor

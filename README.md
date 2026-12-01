@@ -238,21 +238,32 @@ or Debug build of each dependency.
 
 ## Azure Pipelines
 
-The Linux, macOS and Windows YAML pipelines build with CMake on every push to
-`cmake_transition`, without batching pushes. Pull request triggers are disabled.
-Azure DevOps trigger settings must not override the YAML configuration.
-The Linux and macOS
-pipelines run Google Tests and publish their results; the Windows pipeline
-builds the engine, application and wxWidgets editor without running tests.
-The legacy C# pipeline has no automatic trigger. Pipeline definitions must
-point to the corresponding YAML files in Azure DevOps, and their first runs
-still need validation.
+The CMake pipelines are configured to run on every push to `cmake_transition`,
+without batching pushes. Pull request triggers are disabled. Azure DevOps
+trigger settings must not override the YAML configuration.
 
-The macOS pipeline requires a self-hosted Apple Silicon agent in an Azure
+| Platform | Engine pipeline | wxWidgets editor pipeline |
+| --- | --- | --- |
+| Linux | [`azure_build_linux.yml`](azure_build_linux.yml) | [`azure_build_linux_editor.yml`](azure_build_linux_editor.yml) |
+| macOS | [`azure_build_macos.yml`](azure_build_macos.yml) | [`azure_build_macos_editor.yml`](azure_build_macos_editor.yml) |
+| Windows | [`azure_build_windows.yml`](azure_build_windows.yml) | [`azure-pipelines.yml`](azure-pipelines.yml), used by `azure_windows_Editor-Build` |
+
+The Linux and macOS engine pipelines also build the application, run Google
+Tests and publish their results. Windows builds the engine only; its tests are
+outside the current validation scope. The editor pipelines build the editor and
+its engine dependencies without running tests. The former C# editor pipeline
+has been replaced by the Windows wxWidgets editor pipeline.
+
+The Linux and macOS editor pipeline definitions must be created in Azure DevOps
+and point to their respective YAML files. These pipeline changes still need
+validation on Azure.
+
+The macOS pipelines require a self-hosted Apple Silicon agent in an Azure
 DevOps pool named `directzob-macos-arm64`. Create and authorize this pool for
 the pipeline, then register an ARM64 macOS agent as described in the
 [Azure agent documentation](https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/osx-agent).
 Install the Xcode Command Line Tools and the Homebrew `cmake`, `wxwidgets` and
-`googletest` packages for the agent user before running the pipeline. The job
-checks these prerequisites but does not install them on the agent. Only run
-trusted code on a self-hosted agent.
+`googletest` packages for the agent user before running both pipelines. The
+jobs check their prerequisites but do not install them on the agent. Until an
+agent is available, validate macOS locally. Only run trusted code on a
+self-hosted agent.

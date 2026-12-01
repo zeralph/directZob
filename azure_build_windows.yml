@@ -12,32 +12,11 @@ pool:
 steps:
 - pwsh: |
     $ErrorActionPreference = 'Stop'
-    $wxRoot = Join-Path $env:AGENT_TEMPDIRECTORY 'wxWidgets'
-    git clone --branch v3.2.6 --depth 1 --recurse-submodules --shallow-submodules `
-      https://github.com/wxWidgets/wxWidgets.git $wxRoot
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vsRoot = & $vswhere -latest -products '*' `
-      -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    if (-not $vsRoot) { throw 'Visual Studio C++ tools were not found.' }
-    $devCmd = Join-Path $vsRoot 'Common7\Tools\VsDevCmd.bat'
-    $wxBuild = Join-Path $wxRoot 'build\msw'
-    $command = 'call "{0}" -arch=x64 -host_arch=x64 && cd /d "{1}" && nmake /f makefile.vc BUILD=release TARGET_CPU=X64' -f $devCmd, $wxBuild
-    cmd.exe /c $command
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  displayName: Build wxWidgets
-
-- pwsh: |
-    $ErrorActionPreference = 'Stop'
-    $wxRoot = Join-Path $env:AGENT_TEMPDIRECTORY 'wxWidgets'
     $buildDir = Join-Path $env:AGENT_TEMPDIRECTORY 'directzob-cmake'
     cmake -S . -B $buildDir -G 'Visual Studio 17 2022' -A x64 `
-      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=OFF `
-      "-DwxWidgets_ROOT_DIR=$wxRoot" "-DwxWidgets_LIB_DIR=$wxRoot/lib/vc_x64_lib"
+      -DDIRECTZOB_BUILD_EDITOR=OFF -DDIRECTZOB_BUILD_TESTS=OFF
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    cmake --build $buildDir --config Release --parallel 2
+    cmake --build $buildDir --config Release --target DirectZobEngine --parallel 2
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   workingDirectory: $(Build.SourcesDirectory)
-  displayName: Configure and build with CMake
+  displayName: Configure and build the engine

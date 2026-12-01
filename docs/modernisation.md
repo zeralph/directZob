@@ -45,9 +45,10 @@ auditer avant de modifier la distribution de ces dépendances.
 - La solution C# référence `DirectZobDInterop.vcxproj` dans un ancien répertoire
   de build. Aucune cible `DirectZobDInterop` n'est déclarée dans le Gyp racine :
   sa génération et la compilation de cet éditeur demandent une investigation.
-- Les pipelines CMake construisent les cibles natives ; ceux de macOS et Linux
-  exécutent aussi les tests. Leur présence ne démontre pas qu'ils réussissent
-  sur les agents Azure, ni que les applications s'affichent correctement.
+- Les pipelines CMake séparent les builds moteur et éditeur wxWidgets ; ceux du
+  moteur sur macOS et Linux exécutent aussi les tests. Leur présence ne démontre
+  pas qu'ils réussissent sur les agents Azure, ni que les applications
+  s'affichent correctement.
 
 ### Vérification locale macOS
 
