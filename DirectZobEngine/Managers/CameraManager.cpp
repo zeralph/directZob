@@ -1,5 +1,6 @@
 #include "CameraManager.h"
 #include "../DirectZob.h"
+#include <algorithm>
 
 CameraManager::CameraManager()
 {
@@ -20,28 +21,34 @@ CameraManager::~CameraManager()
 void CameraManager::UnloadAll()
 {
 	m_curCam = NULL;
+	m_nextCamera = NULL;
 	m_cameras.clear();
 }
 
 void CameraManager::RemoveCamera(Camera* c)
 {
-	for (int i = 0; i < m_cameras.size(); i++)
+	auto camera = std::find(m_cameras.begin(), m_cameras.end(), c);
+	if (camera == m_cameras.end())
 	{
-		if (m_cameras[i] == c)
-		{
-			std::swap(m_cameras.at(i), m_cameras.at(m_cameras.size() - 1));
-			m_cameras.pop_back();
-		}
-		if (c == m_curCam)
-		{
-			m_curCam->SetActive(false);
-			m_curCam = NULL;
-		}
-		if (c == m_nextCamera)
-		{
-			m_nextCamera->SetActive(false);
-			m_nextCamera = NULL;
-		}
+		return;
+	}
+	const bool wasCurrent = c == m_curCam;
+	if (wasCurrent)
+	{
+		c->SetActive(false);
+		m_curCam = NULL;
+	}
+	if (c == m_nextCamera)
+	{
+		m_nextCamera = NULL;
+	}
+	*camera = m_cameras.back();
+	m_cameras.pop_back();
+	if (wasCurrent && !m_cameras.empty())
+	{
+		m_curCam = m_nextCamera ? m_nextCamera : m_cameras.front();
+		m_nextCamera = NULL;
+		m_curCam->SetActive(true);
 	}
 }
 
@@ -69,7 +76,10 @@ void CameraManager::UpdateAfter()
 {
 	if (m_nextCamera)
 	{
-		m_curCam->SetActive(false);
+		if (m_curCam)
+		{
+			m_curCam->SetActive(false);
+		}
 		m_curCam = m_nextCamera;
 		m_curCam->SetActive(true);
 		m_nextCamera = NULL;
@@ -117,6 +127,16 @@ void CameraManager::SetNextCamera(const std::string& name)
 
 void CameraManager::SwitchToNextAvailableCamera()
 {
+	if (m_cameras.empty())
+	{
+		DirectZob::LogWarning("Cannot switch camera: no cameras are available");
+		return;
+	}
+	if (!m_curCam)
+	{
+		m_nextCamera = m_cameras.front();
+		return;
+	}
 	int idx = 0;
 	for (int i = 0; i < m_cameras.size(); i++)
 	{

@@ -16,10 +16,11 @@ La suite est assemblée dans
 constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
-commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 38 tests passent et
+commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 42 tests passent et
 le test FBX est ignoré. L'utilisateur rapporte que la suite passe sous Linux
-après correction de l'assertion lors de l'import d'un asset. La validation se
-concentre sur macOS et Linux ; Windows n'est pas validé dans ce travail.
+après correction de l'assertion lors de l'import d'un asset ; les derniers
+ajouts OBJ, hiérarchie, scènes et caméras restent à y exécuter. La validation
+se concentre sur macOS et Linux ; Windows n'est pas validé dans ce travail.
 
 La configuration [CMake](../CMakeLists.txt) désactive actuellement FBX et
 enregistre un exécutable de tests dans CTest. Les commandes de build et de test
@@ -52,7 +53,7 @@ l'exécution parallèle n'est pas validée.
 
 ### Avancement
 
-Les 23 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
+Les 27 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
 vérifient notamment scènes et assets, hiérarchie, duplication, colliders,
 caméras, chemins, OBJ/MTL/textures, packs et erreurs de chargement. Les
 [fixtures](../DirectZobEngine_unittests/fixtures/p0/) sont copiées dans des
@@ -61,13 +62,21 @@ contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
 une copie de [`camera.png`](../resources/camera.png) comme texture.
 
 La couverture reste partielle : notamment références internes/externes après
-duplication, pause et restauration réelles dans l'éditeur, diagnostic d'une
-scène sans caméra et cas limites des chemins. Les cases restent ouvertes tant
+duplication, pause et restauration réelles dans l'éditeur et cas limites des
+chemins. Les cases restent ouvertes tant
 que leurs scénarios complets et leur exécution sur macOS et Linux ne sont pas
 validés. Le test de restauration actuel exerce la sauvegarde des
 transformations du moteur, pas le workflow Play/Pause/Stop de wxWidgets.
 Un test supplémentaire vérifie que la régénération des identifiants conserve
 le type et le sous-type des objets, caméras et lumières.
+Le test OBJ vérifie les sommets, normales, UV, matériau, pixel de texture et
+déchargement ; le test de hiérarchie vérifie aussi la suppression des
+identifiants du sous-arbre. Les tests de scènes vérifient également le chemin
+et une propriété du mesh après relecture, les colliders et les ressources lors
+des transitions et de la création d'une scène vide. Les tests de caméras
+couvrent le remplacement automatique de la caméra supprimée, les sélections en
+attente et le diagnostic sans caméra. Ces ajouts attendent leur validation sous
+Linux.
 
 ### Scènes et objets
 
@@ -104,7 +113,10 @@ le type et le sous-type des objets, caméras et lumières.
   n'avance pas la simulation ; tester la reprise et la destruction propre.
 - [ ] **Caméra de scène** : charger une scène avec caméra active, vérifier sa
   sélection après chargement et son remplacement/suppression ; tester aussi
-  une scène sans caméra, avec un résultat et un diagnostic définis.
+  une scène sans caméra, avec un résultat et un diagnostic définis. En cas de
+  suppression de la caméra active, la caméra en attente est choisie si elle
+  existe, sinon une caméra restante est activée automatiquement. Validation
+  Linux à faire.
 - [ ] **Play/Pause/Stop éditeur** : depuis un état connu, lancer, modifier par
   simulation, suspendre, reprendre puis arrêter ; vérifier la restauration des
   transformations et propriétés. Définir et tester le sort des objets créés ou

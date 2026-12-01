@@ -134,6 +134,9 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	auto* parent = Objects()->GetZobObject("Parent");
 	ASSERT_NE(parent, nullptr);
 	parent->SetLocalPosition(4, 5, 6);
+	auto* originalMesh = parent->GetComponent<ZobComponentMesh>();
+	ASSERT_NE(originalMesh, nullptr);
+	originalMesh->GetRenderOptions()->bTransparency = true;
 	std::string path = Path();
 	std::string file = "saved.dzs";
 	SceneLoader::SaveScene(path, file);
@@ -150,10 +153,40 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	EXPECT_EQ(child->GetLocalPosition(), ZobVector3(2, 0, 0));
 	auto* mesh = parent->GetComponent<ZobComponentMesh>();
 	ASSERT_NE(mesh, nullptr);
+	EXPECT_EQ(mesh->GetIdValue(), 2007000001ULL);
+	EXPECT_TRUE(mesh->IsEnabled());
+	EXPECT_TRUE(mesh->GetRenderOptions()->bTransparency);
 	ASSERT_NE(mesh->GetMesh(), nullptr);
 	EXPECT_EQ(mesh->GetMesh()->GetNbTriangles(), 1u);
 	ASSERT_NE(mesh->GetMesh()->GetTriangles()->at(0).material, nullptr);
 	ASSERT_NE(mesh->GetMesh()->GetTriangles()->at(0).material->GetDiffuseTexture(), nullptr);
+	TiXmlElement savedComponents("Components");
+	mesh->SaveUnderNode(&savedComponents);
+	auto* componentNode = savedComponents.FirstChildElement("Component");
+	ASSERT_NE(componentNode, nullptr);
+	TiXmlElement* fileVariable = nullptr;
+	for (auto* variable = componentNode->FirstChildElement("Var"); variable; variable = variable->NextSiblingElement("Var"))
+	{
+		const char* name = variable->Attribute("Name");
+		if (name && std::string(name) == "File")
+		{
+			fileVariable = variable;
+			break;
+		}
+	}
+	ASSERT_NE(fileVariable, nullptr);
+	ASSERT_NE(fileVariable->Attribute("value"), nullptr);
+	EXPECT_STREQ(fileVariable->Attribute("value"), "triangle;./;triangle.obj;0");
+	auto* capsule = Objects()->GetZobObject("Parent/Capsule");
+	ASSERT_NE(capsule, nullptr);
+	EXPECT_EQ(capsule->GetIdValue(), 4002000003ULL);
+	EXPECT_EQ(capsule->GetParent(), parent);
+	for (auto* object : { parent, child, capsule })
+	{
+		ASSERT_NE(object->GetPhysicComponentNoConst(), nullptr);
+		ASSERT_NE(object->GetPhysicComponentNoConst()->GetRigidBody(), nullptr);
+		EXPECT_EQ(object->GetPhysicComponentNoConst()->GetRigidBody()->getNbColliders(), 1u);
+	}
 	ASSERT_NE(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera(), nullptr);
 	EXPECT_EQ(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera()->GetName(), "SceneCamera");
 	EXPECT_FLOAT_EQ(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera()->GetFov(), 60.0f);
@@ -195,15 +228,43 @@ TEST_F(RegressionP0, LoadingAnotherSceneReplacesPreviousScene)
 		ASSERT_TRUE(emptyScene.good());
 	}
 	Load("scene.dzs");
-	ASSERT_NE(Objects()->GetZobObject("Parent"), nullptr);
+	auto* original = Objects()->GetZobObject("Parent");
+	ASSERT_NE(original, nullptr);
+	const zobId originalId = original->GetIdValue();
+	const int meshes = DirectZob::GetInstance()->GetMeshManager()->GetNbMeshes();
+	const int materials = DirectZob::GetInstance()->GetMaterialManager()->GetNbMaterials();
+	const auto bodies = DirectZob::GetInstance()->GetPhysicsEngine()->GetWorld()->getNbRigidBodies();
+	EXPECT_GT(meshes, 0);
+	EXPECT_GT(materials, 0);
+	EXPECT_GT(bodies, 1u);
 	Load("empty.dzs");
 	EXPECT_EQ(Objects()->GetZobObject("Parent"), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(originalId), nullptr);
 	EXPECT_EQ(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera(), nullptr);
 	EXPECT_TRUE(DirectZob::GetInstance()->GetLightManager()->GetLights()->empty());
 	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetNbMaterials(), 0);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMeshManager()->GetNbMeshes(), 0);
+	EXPECT_EQ(DirectZob::GetInstance()->GetPhysicsEngine()->GetWorld()->getNbRigidBodies(), 1u);
 	Load("scene.dzs");
+	auto* reloaded = Objects()->GetZobObject("Parent");
+	ASSERT_NE(reloaded, nullptr);
+	EXPECT_EQ(reloaded->GetIdValue(), originalId);
+	EXPECT_EQ(reloaded->GetLocalPosition(), ZobVector3(1, 2, 3));
 	EXPECT_NE(Objects()->GetZobObject("Parent/Child"), nullptr);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMeshManager()->GetNbMeshes(), meshes);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetNbMaterials(), materials);
+	EXPECT_EQ(DirectZob::GetInstance()->GetPhysicsEngine()->GetWorld()->getNbRigidBodies(), bodies);
 	EXPECT_NE(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera(), nullptr);
+	EXPECT_NE(DirectZob::GetInstance()->GetLightManager()->GetLight("SceneLight"), nullptr);
+
+	SceneLoader::NewScene(Path());
+	EXPECT_EQ(Objects()->GetZobObject("Parent"), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(originalId), nullptr);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMeshManager()->GetNbMeshes(), 0);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetNbMaterials(), 0);
+	EXPECT_TRUE(DirectZob::GetInstance()->GetCameraManager()->GetCameras()->empty());
+	EXPECT_TRUE(DirectZob::GetInstance()->GetLightManager()->GetLights()->empty());
+	EXPECT_EQ(DirectZob::GetInstance()->GetPhysicsEngine()->GetWorld()->getNbRigidBodies(), 1u);
 }
 
 TEST_F(RegressionP0, LoadDiskSceneAfterPack)
@@ -437,13 +498,20 @@ TEST_F(RegressionP0, ReparentRejectsCyclesAndDeletesSubtree)
 	EXPECT_EQ(child->GetParent(), other);
 	EXPECT_EQ(child->GetWorldPosition(), before);
 	child->SetParent(parent);
+	EXPECT_EQ(child->GetParent(), parent);
+	EXPECT_EQ(child->GetWorldPosition(), before);
 	parent->SetParent(child);
 	EXPECT_NE(parent->GetParent(), child);
 	parent->SetParent(parent);
 	EXPECT_NE(parent->GetParent(), parent);
+	const zobId parentId = parent->GetIdValue();
+	const zobId childId = child->GetIdValue();
 	Objects()->RemoveZobObject(parent);
 	Objects()->DeleteMarkedObjects();
 	EXPECT_EQ(Objects()->GetZobObject("parent"), nullptr);
+	EXPECT_EQ(Objects()->GetZobObject("parent/child"), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(parentId), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(childId), nullptr);
 	EXPECT_NE(Objects()->GetZobObject("other"), nullptr);
 }
 
@@ -518,6 +586,63 @@ TEST_F(RegressionP0, FilePathRoundTripAndMissingFile)
 	EXPECT_FALSE(restored.IsValid());
 	ZobFilePath existing("mesh", Path(), "triangle.obj", true);
 	EXPECT_TRUE(existing.IsValid());
+}
+
+TEST_F(RegressionP0, ObjGeometryMaterialAndResourcesUnload)
+{
+	Load("scene.dzs");
+	auto* object = Objects()->GetZobObject("Parent");
+	ASSERT_NE(object, nullptr);
+	auto* component = object->GetComponent<ZobComponentMesh>();
+	ASSERT_NE(component, nullptr);
+	const Mesh* mesh = component->GetMesh();
+	ASSERT_NE(mesh, nullptr);
+	ASSERT_EQ(mesh->GetNbVertices(), 3u);
+	ASSERT_EQ(mesh->GetNbNormals(), 1u);
+	ASSERT_EQ(mesh->GetNbUvs(), 3u);
+	ASSERT_EQ(mesh->GetNbTriangles(), 1u);
+
+	const Triangle& triangle = mesh->GetTriangles()->at(0);
+	ASSERT_NE(triangle.va, nullptr);
+	ASSERT_NE(triangle.vb, nullptr);
+	ASSERT_NE(triangle.vc, nullptr);
+	EXPECT_EQ(*triangle.va, ZobVector3(0, 0, 0));
+	EXPECT_EQ(*triangle.vb, ZobVector3(1, 0, 0));
+	EXPECT_EQ(*triangle.vc, ZobVector3(0, 1, 0));
+	ASSERT_NE(triangle.na, nullptr);
+	ASSERT_NE(triangle.nb, nullptr);
+	ASSERT_NE(triangle.nc, nullptr);
+	EXPECT_EQ(*triangle.na, ZobVector3(0, 0, 1));
+	EXPECT_EQ(*triangle.nb, ZobVector3(0, 0, 1));
+	EXPECT_EQ(*triangle.nc, ZobVector3(0, 0, 1));
+	ASSERT_NE(triangle.ua, nullptr);
+	ASSERT_NE(triangle.ub, nullptr);
+	ASSERT_NE(triangle.uc, nullptr);
+	EXPECT_FLOAT_EQ(triangle.ua->x, 0);
+	EXPECT_FLOAT_EQ(triangle.ua->y, 0);
+	EXPECT_FLOAT_EQ(triangle.ub->x, 1);
+	EXPECT_FLOAT_EQ(triangle.ub->y, 0);
+	EXPECT_FLOAT_EQ(triangle.uc->x, 0);
+	EXPECT_FLOAT_EQ(triangle.uc->y, 1);
+	ASSERT_NE(triangle.material, nullptr);
+	EXPECT_EQ(triangle.material->GetName(), "triangle.surface");
+	const ZobTexture* texture = triangle.material->GetDiffuseTexture();
+	ASSERT_NE(texture, nullptr);
+	EXPECT_EQ(texture->GetWidth(), 1u);
+	EXPECT_EQ(texture->GetHeight(), 1u);
+	ASSERT_EQ(texture->GetDataSize(), 4u);
+	ASSERT_NE(texture->GetData(), nullptr);
+	EXPECT_FLOAT_EQ(texture->GetData()[0], 1);
+	EXPECT_FLOAT_EQ(texture->GetData()[1], 0);
+	EXPECT_FLOAT_EQ(texture->GetData()[2], 0);
+	EXPECT_FLOAT_EQ(texture->GetData()[3], 1);
+	const std::string textureName = texture->GetName();
+	ASSERT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetTexture(textureName), texture);
+
+	SceneLoader::UnloadScene();
+	EXPECT_EQ(DirectZob::GetInstance()->GetMeshManager()->GetNbMeshes(), 0);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetNbMaterials(), 0);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetTexture(textureName), nullptr);
 }
 
 TEST_F(RegressionP0, MissingMeshIsReportedAndNotRegistered)
@@ -598,10 +723,89 @@ TEST_F(RegressionP0, CameraCanBeSwitchedAndRemoved)
 	cameras->SetNextCamera(name);
 	cameras->UpdateAfter();
 	EXPECT_EQ(cameras->GetCurrentCamera(), second);
+	cameras->SwitchToNextAvailableCamera();
+	cameras->UpdateAfter();
+	EXPECT_EQ(cameras->GetCurrentCamera(), first);
+	cameras->SwitchToNextAvailableCamera();
+	cameras->UpdateAfter();
+	EXPECT_EQ(cameras->GetCurrentCamera(), second);
 	delete second;
-	EXPECT_EQ(cameras->GetCurrentCamera(), nullptr);
+	EXPECT_EQ(cameras->GetCurrentCamera(), first);
 	EXPECT_EQ(cameras->GetCameras()->size(), 1u);
 	EXPECT_EQ(cameras->GetCameras()->at(0), first);
+	delete first;
+	EXPECT_EQ(cameras->GetCurrentCamera(), nullptr);
+	EXPECT_TRUE(cameras->GetCameras()->empty());
+}
+
+TEST_F(RegressionP0, CameraRemovalHandlesPendingSelections)
+{
+	Load("scene.dzs");
+	auto* cameras = DirectZob::GetInstance()->GetCameraManager();
+	auto* first = cameras->GetCurrentCamera();
+	ASSERT_NE(first, nullptr);
+	std::string secondName = "second";
+	std::string thirdName = "third";
+	auto* second = cameras->CreateCamera(secondName, Camera::eCamera_base, 45.0f, nullptr);
+	auto* third = cameras->CreateCamera(thirdName, Camera::eCamera_base, 45.0f, nullptr);
+	ASSERT_NE(second, nullptr);
+	ASSERT_NE(third, nullptr);
+
+	cameras->SetNextCamera(thirdName);
+	delete first;
+	EXPECT_EQ(cameras->GetCurrentCamera(), third);
+	cameras->UpdateAfter();
+	EXPECT_EQ(cameras->GetCurrentCamera(), third);
+
+	cameras->SetNextCamera(secondName);
+	delete second;
+	cameras->UpdateAfter();
+	EXPECT_EQ(cameras->GetCurrentCamera(), third);
+	EXPECT_EQ(cameras->GetCameras()->size(), 1u);
+}
+
+TEST_F(RegressionP0, PendingCameraSelectionIsClearedWhenSceneUnloads)
+{
+	Load("scene.dzs");
+	auto* cameras = DirectZob::GetInstance()->GetCameraManager();
+	std::string name = "pending";
+	ASSERT_NE(cameras->CreateCamera(name, Camera::eCamera_base, 45.0f, nullptr), nullptr);
+	cameras->SetNextCamera(name);
+	SceneLoader::NewScene(Path());
+	ASSERT_TRUE(cameras->GetCameras()->empty());
+	ASSERT_EQ(cameras->GetCurrentCamera(), nullptr);
+	Load("scene.dzs");
+	auto* loadedCamera = cameras->GetCurrentCamera();
+	ASSERT_NE(loadedCamera, nullptr);
+	cameras->UpdateAfter();
+	EXPECT_EQ(cameras->GetCurrentCamera(), loadedCamera);
+	EXPECT_EQ(loadedCamera->GetName(), "SceneCamera");
+}
+
+TEST_F(RegressionP0, SceneWithoutCameraWarnsAndCanRecover)
+{
+	auto* engine = DirectZob::GetInstance();
+	engine->NewScene(Path());
+	auto* cameras = engine->GetCameraManager();
+	ASSERT_EQ(cameras->GetCurrentCamera(), nullptr);
+	ASSERT_TRUE(cameras->GetCameras()->empty());
+
+	const auto previousLogLevel = DirectZob::GetLogLevel();
+	DirectZob::SetLogLevel(DirectZob::eDirectZobLogLevel_warning);
+	testing::internal::CaptureStdout();
+	const int result = engine->RunAFrame(nullptr, nullptr);
+	cameras->SwitchToNextAvailableCamera();
+	const std::string output = testing::internal::GetCapturedStdout();
+	DirectZob::SetLogLevel(previousLogLevel);
+	EXPECT_EQ(result, 0);
+	EXPECT_NE(output.find("NO CAMERA TO RENDER SCENE"), std::string::npos);
+	EXPECT_NE(output.find("no cameras are available"), std::string::npos);
+	EXPECT_EQ(cameras->GetCurrentCamera(), nullptr);
+
+	std::string name = "new camera";
+	auto* camera = cameras->CreateCamera(name, Camera::eCamera_base, 45.0f, nullptr);
+	ASSERT_NE(camera, nullptr);
+	EXPECT_EQ(cameras->GetCurrentCamera(), camera);
 }
 
 TEST_F(RegressionP0, SavedTransformsCanBeRestoredAfterSimulationChanges)
