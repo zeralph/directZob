@@ -17,10 +17,9 @@ constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
 commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 42 tests passent et
-le test FBX est ignoré. L'utilisateur rapporte que la suite passe sous Linux
-après correction de l'assertion lors de l'import d'un asset ; les derniers
-ajouts OBJ, hiérarchie, scènes et caméras restent à y exécuter. La validation
-se concentre sur macOS et Linux ; Windows n'est pas validé dans ce travail.
+le test FBX est ignoré. L'utilisateur rapporte que la suite, y compris les
+derniers ajouts, passe sous Linux. La validation se concentre sur macOS et
+Linux ; Windows n'est pas validé dans ce travail.
 
 La configuration [CMake](../CMakeLists.txt) désactive actuellement FBX et
 enregistre un exécutable de tests dans CTest. Les commandes de build et de test
@@ -75,8 +74,7 @@ identifiants du sous-arbre. Les tests de scènes vérifient également le chemin
 et une propriété du mesh après relecture, les colliders et les ressources lors
 des transitions et de la création d'une scène vide. Les tests de caméras
 couvrent le remplacement automatique de la caméra supprimée, les sélections en
-attente et le diagnostic sans caméra. Ces ajouts attendent leur validation sous
-Linux.
+attente et le diagnostic sans caméra.
 
 ### Scènes et objets
 
@@ -111,12 +109,11 @@ Linux.
 - [ ] **Simulation et arrêt** : avec un pas de temps contrôlé, vérifier qu'un
   corps dynamique évolue, qu'un corps statique reste immobile et qu'une pause
   n'avance pas la simulation ; tester la reprise et la destruction propre.
-- [ ] **Caméra de scène** : charger une scène avec caméra active, vérifier sa
+- [x] **Caméra de scène** : charger une scène avec caméra active, vérifier sa
   sélection après chargement et son remplacement/suppression ; tester aussi
   une scène sans caméra, avec un résultat et un diagnostic définis. En cas de
   suppression de la caméra active, la caméra en attente est choisie si elle
-  existe, sinon une caméra restante est activée automatiquement. Validation
-  Linux à faire.
+  existe, sinon une caméra restante est activée automatiquement.
 - [ ] **Play/Pause/Stop éditeur** : depuis un état connu, lancer, modifier par
   simulation, suspendre, reprendre puis arrêter ; vérifier la restauration des
   transformations et propriétés. Définir et tester le sort des objets créés ou
@@ -126,9 +123,9 @@ Linux.
 
 - [ ] **Chemins** : sérialiser/désérialiser `ZobFilePath` et vérifier nom,
   fichier, caractère relatif ou absolu et chemin résolu. Couvrir espaces,
-    séparateurs, dossier temporaire déplacé et ressource absente sur macOS et
-    Linux ; respecter le contrat existant des chargeurs.
-- [ ] **OBJ et matériaux** : ajouter une fixture OBJ/MTL minimale avec
+  séparateurs, dossier temporaire déplacé et ressource absente sur macOS et
+  Linux ; respecter le contrat existant des chargeurs.
+- [x] **OBJ et matériaux** : ajouter une fixture OBJ/MTL minimale avec
   positions, normales, UV et texture ; vérifier géométrie, affectation du
   matériau et résolution de la texture, puis le déchargement.
 - [ ] **Export/import d'asset** : sauvegarder un objet avec enfant, composant

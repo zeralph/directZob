@@ -149,9 +149,8 @@ une validation complète.
   Google Tests.
   - Sur macOS arm64, 27 tests P0 et un test de régénération d'identifiants ont
     été ajoutés : 42 tests passent au total, avec le test FBX ignoré. Leur
-    couverture reste partielle. L'utilisateur rapporte que la suite passait sous
-    Linux après correction d'une assertion ; les derniers ajouts restent à y
-    exécuter. Windows n'est pas validé.
+    couverture reste partielle. L'utilisateur rapporte que la suite passe
+    également sous Linux. Windows n'est pas validé.
 - Inventorier les comportements et formats à préserver, ainsi que les tests et
   ressources déjà disponibles. Compléter les tests Google Test pour couvrir
   les fonctions critiques du moteur, notamment transformations, physique,
