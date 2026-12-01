@@ -5,9 +5,10 @@ A software 3D engine and wxWidgets editor.
 ## CMake build
 
 The CMake build targets macOS arm64, Linux x86_64 and Windows x64. It has been
-built and launched on macOS arm64; the Linux and Windows instructions below
-still need validation. FBX support is disabled: FBX meshes are not loaded and
-the FBX unit test is skipped.
+built and launched on macOS arm64. A Linux build and application launch have
+been reported successful, but the test suite has not yet completed
+successfully there. Windows remains unvalidated. FBX support is disabled: FBX
+meshes are not loaded and the FBX unit test is skipped.
 
 Run the commands below from the repository root unless stated otherwise. The
 repository contains the native ReactPhysics3D, Gainput, Optick, PhysFS and
@@ -86,14 +87,15 @@ Launch the applications from the repository root:
 ```
 
 The editor may depend on dynamic wxWidgets libraries at the location used
-during the build. On the tested Mac, 37 tests passed and the FBX test was
+during the build. On the tested Mac, 38 tests passed and the FBX test was
 skipped; the car scene and editor were displayed.
 
 ### Linux x86_64
 
 These steps target a 64-bit x86 Linux system using Debian or Ubuntu packages.
-They have not yet been validated on Linux. Use a graphical session with an X11
-display to run the application and editor; an XWayland display may also work.
+The build and application launch have been reported successful on Linux; the
+test suite still needs validation. Use a graphical session with an X11 display
+to run the application and editor; an XWayland display may also work.
 
 1. Install Git, the C++ toolchain, CMake and the development dependencies.
    The package names below apply to Debian/Ubuntu releases that provide

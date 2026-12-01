@@ -83,6 +83,16 @@ static void CountP0SceneLoaded()
 	++p0SceneLoadedCallbacks;
 }
 
+TEST(ZobEntity, RegeneratePreservesSceneTypeAndSubtype)
+{
+	for (const zobId id : { 4002000001ULL, 4003000001ULL, 4004000001ULL })
+	{
+		const zobId regenerated = ZobEntity::Regenerate(id);
+		EXPECT_EQ(ZobEntity::GetType(regenerated), ZobEntity::GetType(id));
+		EXPECT_EQ(ZobEntity::GetSubType(regenerated), ZobEntity::GetSubType(id));
+	}
+}
+
 TEST_F(RegressionP0, LoadSceneWithHierarchyMeshCameraAndLight)
 {
 	Load("scene.dzs");

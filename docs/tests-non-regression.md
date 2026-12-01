@@ -15,8 +15,10 @@ La suite est assemblée dans
 constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
-commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 37 tests passent et
-le test FBX est ignoré ; ce résultat ne valide pas Windows ni Linux.
+commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 38 tests passent et
+le test FBX est ignoré. Sous Linux, la suite s'est arrêtée sur une assertion
+lors de l'import d'un asset ; le correctif correspondant reste à y vérifier.
+Les tests Windows restent à exécuter.
 
 La configuration [CMake](../CMakeLists.txt) désactive actuellement FBX et
 enregistre un exécutable de tests dans CTest. Les commandes de build et de test
@@ -63,6 +65,8 @@ scène sans caméra et cas limites des chemins. Les cases restent ouvertes tant
 que leurs scénarios complets et leur exécution sur les trois plateformes ne
 sont pas validés. Le test de restauration actuel exerce la sauvegarde des
 transformations du moteur, pas le workflow Play/Pause/Stop de wxWidgets.
+Un test supplémentaire vérifie que la régénération des identifiants conserve
+le type et le sous-type des objets, caméras et lumières.
 
 ### Scènes et objets
 

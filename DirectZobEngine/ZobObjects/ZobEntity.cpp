@@ -105,7 +105,7 @@ zobId ZobEntity::Regenerate(const zobId zid)
 	ZobType t = ZobEntity::GetType(zid);
 	ZobSubType st = ZobEntity::GetSubType(zid);
 	ulong id = ZobEntity::GenerateId();
-	zobId z = (u16)t * 1000 * 1000 * 1000 + (u16)st * 1000 * 1000 + id;
+	zobId z = (zobId)t * 1000 * 1000 * 1000 + (zobId)st * 1000 * 1000 + id;
 	return z;
 }
 

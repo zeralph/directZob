@@ -144,9 +144,10 @@ une validation complète.
 - Suivre la [liste priorisée de tests à réaliser](tests-non-regression.md),
   ainsi que les validations complémentaires qui ne relèvent pas des seuls
   Google Tests.
-  - Sur macOS arm64, 23 tests P0 supplémentaires ont été ajoutés : 37 tests
-    passent au total, avec le test FBX ignoré. Leur couverture reste partielle et
-    leur exécution sur Windows et Linux reste à vérifier.
+  - Sur macOS arm64, 23 tests P0 et un test de régénération d'identifiants ont
+    été ajoutés : 38 tests passent au total, avec le test FBX ignoré. Leur
+    couverture reste partielle. Sous Linux, la suite reste à relancer après
+    correction d'une assertion ; son exécution sur Windows reste à vérifier.
 - Inventorier les comportements et formats à préserver, ainsi que les tests et
   ressources déjà disponibles. Compléter les tests Google Test pour couvrir
   les fonctions critiques du moteur, notamment transformations, physique,
