@@ -235,3 +235,24 @@ CMake copies the bundled Gainput, Optick and PhysFS DLLs next to each built
 executable. If wxWidgets or Google Test uses DLLs, their runtime DLLs must
 also be available to Windows, for example on `PATH`. Use a matching Release
 or Debug build of each dependency.
+
+## Azure Pipelines
+
+The Linux, macOS and Windows YAML pipelines build with CMake on every push to
+`cmake_transition`, without batching pushes. Pull request triggers are disabled.
+Azure DevOps trigger settings must not override the YAML configuration.
+The Linux and macOS
+pipelines run Google Tests and publish their results; the Windows pipeline
+builds the engine, application and wxWidgets editor without running tests.
+The legacy C# pipeline has no automatic trigger. Pipeline definitions must
+point to the corresponding YAML files in Azure DevOps, and their first runs
+still need validation.
+
+The macOS pipeline requires a self-hosted Apple Silicon agent in an Azure
+DevOps pool named `directzob-macos-arm64`. Create and authorize this pool for
+the pipeline, then register an ARM64 macOS agent as described in the
+[Azure agent documentation](https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/osx-agent).
+Install the Xcode Command Line Tools and the Homebrew `cmake`, `wxwidgets` and
+`googletest` packages for the agent user before running the pipeline. The job
+checks these prerequisites but does not install them on the agent. Only run
+trusted code on a self-hosted agent.

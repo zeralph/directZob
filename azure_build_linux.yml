@@ -1,34 +1,43 @@
-# C/C++ with GCC
-# Build your C/C++ project with GCC using make.
-# Add steps that publish test results, save build artifacts, deploy, and more:
-# https://docs.microsoft.com/azure/devops/pipelines/apps/c-cpp/gcc
-
 trigger:
-- master
+  batch: false
+  branches:
+    include:
+    - cmake_transition
+
+pr: none
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: ubuntu-24.04
 
 steps:
-- task: UsePythonVersion@0
+- script: |
+    set -eu
+    sudo -A apt-get update
+    sudo -A apt-get install -y build-essential cmake libx11-dev libxml2-dev \
+      zlib1g-dev libwxgtk3.2-dev libgtest-dev
+  displayName: Install build dependencies
+
+- script: |
+    set -eu
+    cmake -S . -B "$(Agent.TempDirectory)/directzob-cmake" \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=ON
+    cmake --build "$(Agent.TempDirectory)/directzob-cmake" --parallel 2
+  displayName: Configure and build with CMake
+
+- script: |
+    set -eu
+    "$(Agent.TempDirectory)/directzob-cmake/DirectZobEngine_unittests" \
+      --gtest_output="xml:$(Build.ArtifactStagingDirectory)/gtest.xml"
+  workingDirectory: $(Build.SourcesDirectory)
+  displayName: Run Google Tests
+
+- task: PublishTestResults@2
+  condition: succeededOrFailed()
   inputs:
-    versionSpec: '3.10'
-
-#- script: python -m pip install --upgrade pip setuptools
-#  displayName: 'Install pyhton tools'
-
-- script: python -m pip install git+https://chromium.googlesource.com/external/gyp
-  displayName: 'Install gyp'
-
-#- script: gyp ./DirectZobEngine/DirectZob.gyp --depth=. --generator-output=./DirectZobEngine/build/DirectZob/
-#  displayName: 'Generate sln'
-
-#- script: ./DirectZobEngine/build/DirectZob/make DirectZobExe BUILDTYPE=Release
-#  displayName: 'make'
-
-- script: ./buildLinux.sh Release
-  displayName: 'make'
-
-- script: ./smokeTestLinux.sh
-  workingDirectory: .
-  displayName: 'Smoke Test'
+    testResultsFormat: JUnit
+    testResultsFiles: '$(Build.ArtifactStagingDirectory)/gtest.xml'
+    failTaskOnFailedTests: true
+    failTaskOnMissingResultsFile: true
+    failTaskOnFailureToPublishResults: true
+    testRunTitle: Linux Google Tests

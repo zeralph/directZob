@@ -29,10 +29,9 @@ auditer avant de modifier la distribution de ces dépendances.
 
 ### Écarts et risques observés
 
-- [`buildWindows.bat`](../buildWindows.bat) et certaines étapes
-  [CI Windows](../azure_build_windows.yml) supposent des fichiers de génération
+- [`buildWindows.bat`](../buildWindows.bat) suppose des fichiers de génération
   sous `DirectZobEngine/` qui ne sont pas présents dans le dépôt actuel ; le Gyp
-  principal est à la racine.
+  principal est à la racine. Le pipeline Windows utilise désormais CMake.
 - [`buildLinux.sh`](../buildLinux.sh) génère dans `build/`, mais copie ensuite
   depuis un ancien chemin sous `DirectZobEngine/build/`. Les scripts et la CI
   doivent être vérifiés avant d'être utilisés comme procédure fiable.
@@ -46,8 +45,9 @@ auditer avant de modifier la distribution de ces dépendances.
 - La solution C# référence `DirectZobDInterop.vcxproj` dans un ancien répertoire
   de build. Aucune cible `DirectZobDInterop` n'est déclarée dans le Gyp racine :
   sa génération et la compilation de cet éditeur demandent une investigation.
-- Les fichiers CI décrivent des builds et smoke tests, mais leur présence ne
-  démontre pas qu'ils réussissent actuellement.
+- Les pipelines CMake construisent les cibles natives ; ceux de macOS et Linux
+  exécutent aussi les tests. Leur présence ne démontre pas qu'ils réussissent
+  sur les agents Azure, ni que les applications s'affichent correctement.
 
 ### Vérification locale macOS
 

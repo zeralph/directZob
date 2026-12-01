@@ -1,35 +1,52 @@
-# C/C++ with GCC
-# Build your C/C++ project with GCC using make.
-# Add steps that publish test results, save build artifacts, deploy, and more:
-# https://docs.microsoft.com/azure/devops/pipelines/apps/c-cpp/gcc
-
 trigger:
-- master
+  batch: false
+  branches:
+    include:
+    - cmake_transition
+
+pr: none
 
 pool:
-  vmImage: 'macos-latest'
+  name: directzob-macos-arm64
+  demands:
+  - Agent.OS -equals Darwin
+  - Agent.OSArchitecture -equals ARM64
 
 steps:
-- task: UsePythonVersion@0
-  inputs:
-    versionSpec: '3.7.12'
+- script: |
+    set -eu
+    test "$(uname -m)" = arm64
+    if ! command -v brew > /dev/null && [ -x /opt/homebrew/bin/brew ]; then
+      export PATH="/opt/homebrew/bin:$PATH"
+    fi
+    command -v brew
+    for package in cmake wxwidgets googletest; do
+      if ! brew list --versions "$package" > /dev/null; then
+        echo "Missing Homebrew package: $package"
+        exit 1
+      fi
+    done
+    cmake -S . -B "$(Agent.TempDirectory)/directzob-cmake" \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=ON \
+      -DwxWidgets_CONFIG_EXECUTABLE="$(brew --prefix wxwidgets)/bin/wx-config" \
+      -DCMAKE_PREFIX_PATH="$(brew --prefix googletest)"
+    cmake --build "$(Agent.TempDirectory)/directzob-cmake" --parallel 2
+  displayName: Configure and build with CMake
 
-- script: python -m pip install git+https://chromium.googlesource.com/external/gyp
-  displayName: 'Install gyp'
-
-- script: ./buildMacos.sh Release
-  displayName: 'make'
-
-- script: ./smokeTestMacos.sh
-  workingDirectory: .
-  displayName: 'Smoke Test'
+- script: |
+    set -eu
+    "$(Agent.TempDirectory)/directzob-cmake/DirectZobEngine_unittests" \
+      --gtest_output="xml:$(Build.ArtifactStagingDirectory)/gtest.xml"
+  workingDirectory: $(Build.SourcesDirectory)
+  displayName: Run Google Tests
 
 - task: PublishTestResults@2
-  name: 'PublishDirectZobTests'
+  condition: succeededOrFailed()
   inputs:
-    testResultsFormat: 'JUnit'
-    #testResultsFormat: VSTest
-    testResultsFiles: '**/*_unittests.xml'
-    #mergeTestResults: true
+    testResultsFormat: JUnit
+    testResultsFiles: '$(Build.ArtifactStagingDirectory)/gtest.xml'
     failTaskOnFailedTests: true
-    testRunTitle: 'GTest Results'
+    failTaskOnMissingResultsFile: true
+    failTaskOnFailureToPublishResults: true
+    testRunTitle: macOS Google Tests
