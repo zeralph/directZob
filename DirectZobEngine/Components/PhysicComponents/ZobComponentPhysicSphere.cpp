@@ -19,9 +19,12 @@ ZobComponentPhysicSphere::ZobComponentPhysicSphere(ZobObject* zobObject) : ZobCo
 
 void ZobComponentPhysicSphere::Init(DirectZobType::sceneLoadingCallback cb)
 {	
-	PhysicsCommon* pc = DirectZob::GetInstance()->GetPhysicsEngine()->GetPhysicsCommon();
-	m_sphereShape = pc->createSphereShape(m_radius);
-	AddColliderInternal(m_sphereShape);
+	if (!m_collider)
+	{
+		PhysicsCommon* pc = DirectZob::GetInstance()->GetPhysicsEngine()->GetPhysicsCommon();
+		m_sphereShape = pc->createSphereShape(m_radius);
+		AddColliderInternal(m_sphereShape);
+	}
 	ReLoadVariables();
 	ZobComponentPhysicShape::Init(cb);
 }

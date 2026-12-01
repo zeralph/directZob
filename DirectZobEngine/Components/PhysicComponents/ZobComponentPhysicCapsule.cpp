@@ -22,9 +22,12 @@ ZobComponentPhysicCapsule::ZobComponentPhysicCapsule(ZobObject* zobObject) : Zob
 void ZobComponentPhysicCapsule::Init(DirectZobType::sceneLoadingCallback cb)
 {
 	ReLoadVariables();
-	PhysicsCommon* pc = DirectZob::GetInstance()->GetPhysicsEngine()->GetPhysicsCommon();
-	m_capsuleShape = pc->createCapsuleShape(m_radius, m_height);
-	AddColliderInternal(m_capsuleShape);
+	if (!m_collider)
+	{
+		PhysicsCommon* pc = DirectZob::GetInstance()->GetPhysicsEngine()->GetPhysicsCommon();
+		m_capsuleShape = pc->createCapsuleShape(m_radius, m_height);
+		AddColliderInternal(m_capsuleShape);
+	}
 	ZobComponentPhysicShape::Init(cb);
 }
 

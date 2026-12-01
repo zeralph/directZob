@@ -73,6 +73,7 @@
 
 	CGContextDrawImage(context, CGRectMake(window_data->dst_offset_x, window_data->dst_offset_y, window_data->dst_width, window_data->dst_height), img);
 
+    CGColorRelease(black);
 	CGImageRelease(img);
 }
 

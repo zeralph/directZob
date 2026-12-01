@@ -1,4 +1,4 @@
-#include "../../dependencies/gtest/include/gtest/gtest.h"
+#include <gtest/gtest.h>
 #include "../../DirectZobEngine/DirectZob.h"
 #include "../../DirectZobEngine/Rendering/ZobMatrix4x4.h"
 

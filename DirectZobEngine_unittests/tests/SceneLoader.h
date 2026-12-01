@@ -1,16 +1,20 @@
 #pragma once
-#include "../../dependencies/gtest/include/gtest/gtest.h"
+#include <gtest/gtest.h>
 #include "../../DirectZobEngine/DirectZob.h"
 #include "../../DirectZobEngine/SceneLoader.h"
 #include "Utils.h"
 
 #define NB_OBJECTS 60
+#if defined(MACOS) && !defined(ENABLE_FBX_SUPPORT)
+#define NB_ELEMENTS 34
+#else
 #define NB_ELEMENTS 38
+#endif
 
 TEST(SceneLoader, LoadScene)
 {
 	std::string name = "carTest.dzs";
-	std::string path = MyUtils::GetPath() + "resources\\";
+	std::string path = MyUtils::GetResourcePath();
 	SceneLoader::LoadScene(path, name, NULL);
 	SceneLoader::Update(); 
 	EXPECT_EQ(SceneLoader::GetNbZobObjectsInScene(), NB_OBJECTS);

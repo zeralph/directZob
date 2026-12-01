@@ -31,7 +31,8 @@ void Bullet::PreUpdate(float dt, bool isPlaying)
         ZobObject* z = GetZobObject();
         ZobVector3 v = z->GetForward();
         v.Mul(dt * m_speed);
-        v.Add(&z->GetWorldPosition());
+        ZobVector3 position = z->GetWorldPosition();
+        v.Add(&position);
         z->SetWorldPosition(v.x, v.y, v.z);
         m_remainingTime -= dt;
         if (m_remainingTime < 0)

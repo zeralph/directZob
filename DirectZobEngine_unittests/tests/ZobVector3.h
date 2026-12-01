@@ -1,5 +1,5 @@
-#include "../../dependencies/gtest/include/gtest/gtest.h"
-#include "../DirectZobEngine/DirectZob.h"
+#include <gtest/gtest.h>
+#include "../../DirectZobEngine/DirectZob.h"
 #include "../../DirectZobEngine/Rendering/ZobVector3.h"
 
 

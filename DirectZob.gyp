@@ -1,4 +1,9 @@
 {
+	'variables': {
+		'build_tests%': 0,
+		'gtest_include_dir%': '',
+		'gtest_lib_dir%': '',
+	},
 	'includes': [
 		'defaults.gypi',
 	],
@@ -466,5 +471,34 @@
 				],
 			],
 		},		
+	],
+	'conditions': [
+		['OS=="mac" and build_tests==1', {
+			'targets': [
+				{
+					'target_name': 'DirectZobEngine_unittests',
+					'type': 'executable',
+					'dependencies': ['DirectZobEngine'],
+					'sources': ['DirectZobEngine_unittests/test.cpp'],
+					'include_dirs': ['.', '<(gtest_include_dir)'],
+					'link_settings': {
+						'libraries': [
+							'<(gtest_lib_dir)/libgtest.a',
+							'$(SDKROOT)/System/Library/Frameworks/Cocoa.framework',
+							'$(SDKROOT)/System/Library/Frameworks/Metal.framework',
+							'$(SDKROOT)/System/Library/Frameworks/GameKit.framework',
+							'$(SDKROOT)/System/Library/Frameworks/WebKit.framework',
+							'$(SDKROOT)/System/Library/Frameworks/IOKit.framework',
+							'$(SDKROOT)/System/Library/Frameworks/StoreKit.framework',
+							'$(SDKROOT)/System/Library/Frameworks/MetalKit.framework',
+							'-liconv',
+							'-lz',
+							'-lxml2',
+							'-ObjC',
+						],
+					},
+				},
+			],
+		}],
 	],
 }

@@ -1,6 +1,28 @@
-#include "../../dependencies/gtest/include/gtest/gtest.h"
-#include "../DirectZobEngine/DirectZob.h"
-#include "../DirectZobEngine/ZobObjects/ZobObject.h"
+#include <gtest/gtest.h>
+#include "../../DirectZobEngine/DirectZob.h"
+#include "../../DirectZobEngine/ZobObjects/ZobObject.h"
+#include "../../DirectZobEngine/Components/ZobComponent.h"
+#include "../../DirectZobEngine/Components/ZobComponentFactory.h"
+#include "../../DirectZobEngine/ZobPhysic/ZobPhysicComponent.h"
+
+TEST(ZobObject, ReinitializingPrimitiveColliders)
+{
+	const char* types[] = { "PhysicBox", "PhysicSphere", "PhysicCapsule" };
+	for (const char* type : types)
+	{
+		ZobObject* object = new ZobObject(ZobEntity::type_scene, ZobEntity::subtype_zobOject, type);
+		ZobComponent* component = ZobComponentFactory::CreateComponent(object, type, false);
+		ASSERT_NE(component, nullptr);
+		component->Init(nullptr);
+		auto* body = object->GetPhysicComponentNoConst()->GetRigidBody();
+		ASSERT_EQ(body->getNbColliders(), 1u);
+		auto* collider = body->getCollider(0);
+		object->Init(nullptr);
+		EXPECT_EQ(body->getNbColliders(), 1u);
+		EXPECT_EQ(body->getCollider(0), collider);
+		delete object;
+	}
+}
 
 TEST(ZobObject, Constructor)
 {
@@ -101,9 +123,9 @@ TEST(ZobObject, chain_rotate)
 	z1->SetLocalRotation(0, 30.0f, 0, false);
 	z2->SetLocalRotation(0, 30.0f, 0, false);
 	z3->SetLocalRotation(0, -60.0f, 0, false);
-	EXPECT_EQ(z3->GetWorldRotation().x, 0.0f, "x ok");
-	EXPECT_EQ(z3->GetWorldRotation().y, 3.41509e-06, "y ok");
-	EXPECT_EQ(z3->GetWorldRotation().z, 0.0f, "z ok");
+	EXPECT_NEAR(z3->GetWorldRotation().x, 0.0f, 0.0001f);
+	EXPECT_NEAR(z3->GetWorldRotation().y, 0.0f, 0.0001f);
+	EXPECT_NEAR(z3->GetWorldRotation().z, 0.0f, 0.0001f);
 
 	delete(z3);
 	delete(z2);
@@ -135,7 +157,9 @@ TEST(ZobObject, chain_all)
 
 	z3->SetWorldRotation(0, 0, 0);
 	v = z3->GetWorldRotation();
-	EXPECT_EQ(v, ZobVector3(0,0,0)) << "World rotation reset error : " << v.ToString();
+	EXPECT_NEAR(v.x, 0.0f, 0.0001f);
+	EXPECT_NEAR(v.y, 0.0f, 0.0001f);
+	EXPECT_NEAR(v.z, 0.0f, 0.0001f);
 	delete(z3);
 	delete(z2);
 	delete(z1);

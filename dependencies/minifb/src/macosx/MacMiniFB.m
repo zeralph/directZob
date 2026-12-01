@@ -213,6 +213,20 @@ update_events(SWindowData *window_data) {
     }
 }
 
+static void
+update_display(SWindowData_OSX *window_data_osx) {
+    @autoreleasepool {
+#if defined(USE_METAL_API)
+        [[window_data_osx->window contentView] setNeedsDisplay:YES];
+#else
+        // OSXWindow renders the buffer in its content view's parent.
+        NSView *view = [[window_data_osx->window contentView] superview];
+        [view setNeedsDisplay:YES];
+        [view displayIfNeeded];
+#endif
+    }
+}
+
 //-------------------------------------
 mfb_update_state
 mfb_update(struct mfb_window *window, void *buffer) {
@@ -243,7 +257,7 @@ mfb_update(struct mfb_window *window, void *buffer) {
     }
 
     SWindowData_OSX *window_data_osx = (SWindowData_OSX *) window_data->specific;
-    [[window_data_osx->window contentView] setNeedsDisplay:YES];
+    update_display(window_data_osx);
 
     return STATE_OK;
 }
@@ -268,7 +282,7 @@ mfb_update_events(struct mfb_window *window) {
     }
 
     SWindowData_OSX *window_data_osx = (SWindowData_OSX *) window_data->specific;
-    [[window_data_osx->window contentView] setNeedsDisplay:YES];
+    update_display(window_data_osx);
 
     return STATE_OK;
 }

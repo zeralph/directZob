@@ -26,6 +26,49 @@ https://my.visualstudio.com/Downloads?q=Visual%20Studio%202017
 
 On linux, compilation is supported with gcc 7.5. The following additional packages are needed : libx11-dev, libxml2-dev
 
+### macOS
+
+From the repository directory, build and run the car test with:
+
+```sh
+./buildMacos.sh Release
+./carTestMacos.sh
+```
+
+Use `Debug` instead of `Release` to build or run the debug configuration. The
+executable is generated at `build/out/<configuration>/DirectZobExe`.
+`./buildMacos.sh Clean` removes the generated `build` directory.
+
+#### macOS unit tests
+
+The tests require `pkg-config` and Google Test 1.10 or later with its static
+library. For example, install them with `brew install pkgconf googletest`.
+Then run:
+
+```sh
+./testMacos.sh
+./testMacos.sh --gtest_filter=ZobObject.*
+```
+
+The script builds the Release test executable and runs it from the repository
+root, so the existing scene and mesh fixtures can be found. Google Test options
+are forwarded to the executable. The FBX test is skipped on macOS while FBX
+support is disabled.
+
+If Homebrew cannot install Google Test on your macOS version, build it locally:
+
+```sh
+mkdir -p build/gtest-source
+curl -fL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz -o build/gtest-source/googletest.tar.gz
+echo "6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5  build/gtest-source/googletest.tar.gz" | shasum -a 256 -c -
+tar -xzf build/gtest-source/googletest.tar.gz -C build/gtest-source
+cmake -S build/gtest-source/googletest-1.18.0 -B build/gtest-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_INSTALL_PREFIX="$PWD/build/gtest" -DBUILD_GMOCK=OFF
+cmake --build build/gtest-build
+cmake --install build/gtest-build
+```
+
+`testMacos.sh` detects this local installation automatically. Cleaning the build
+directory removes it.
 
 ## Gyp documentation
 

@@ -1,27 +1,29 @@
 #!/bin/sh
-export SDKROOT="/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"
-if [ "$1" != "" ]; then
-    target="$1"
-else
-    target=Release
-fi
-cwd=$(pwd)
-var="#!/usr/bin/env python3"
-echo "building target "$target
-if [ "$1" == "Clean" ]; then
-    cd ./DirectZobEngine
-    rm -rf ./build
-    rm -f ../DirectZobExe
-    echo "Cleaned build dir"
-else
-    cd ./DirectZobEngine
-    rm -f ../DirectZobExe
-	pip3 install --upgrade six>=1.13.0
-    gyp DirectZob.gyp --depth=. --generator-output=./build/DirectZob/ --format=make
-    cd ./build/DirectZob/
-    sed -i -e "1 s/.*/#\!\/usr\/bin\/env python3/" gyp-mac-tool
-    make DirectZobExe BUILDTYPE=$target -j 4
-    cd $cwd
-    cp DirectZobEngine/build/DirectZob/out/$target/DirectZobExe .
-    #./DirectZobExe
-fi
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+target=${1:-Release}
+
+case "$target" in
+   Debug|Release)
+       ;;
+   Clean)
+       rm -rf "$script_dir/build"
+       echo "Cleaned build dir"
+       exit 0
+       ;;
+   *)
+       echo "Usage: $0 [Debug|Release|Clean]" >&2
+       exit 2
+       ;;
+esac
+
+export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
+
+cd "$script_dir"
+echo "Building target $target"
+gyp DirectZob.gyp --depth=. --generator-output=./build/ --format=make
+sed -i '' -e '1s|^#!/usr/bin/env python$|#!/usr/bin/env python3|' \
+    ./build/gyp-mac-tool ./build/gyp-mac-tool-e
+make -C ./build DirectZobExe BUILDTYPE="$target" -j 4
+echo "Built ./build/out/$target/DirectZobExe"
