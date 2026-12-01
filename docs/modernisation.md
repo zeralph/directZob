@@ -1,9 +1,11 @@
 # Modernisation : état des lieux et plan
 
-Objectif : remplacer Gyp par CMake, maintenir le moteur et l'éditeur wxWidgets
-sur Windows, macOS et Linux, puis reprendre toutes les fonctionnalités de
-l'éditeur C# dans l'éditeur wxWidgets avant de supprimer l'ancien éditeur.
-Les plateformes annoncées restent à vérifier sur des environnements propres.
+Objectif : remplacer Gyp par CMake, puis reprendre toutes les fonctionnalités
+de l'éditeur C# dans wxWidgets avant de supprimer l'ancien éditeur. La
+validation du moteur et de l'éditeur se concentre sur macOS et Linux ; Windows
+n'est pas validé dans ce travail. Préserver la configuration Windows existante
+sans la présenter comme vérifiée. Les plateformes ciblées restent à vérifier
+sur des environnements propres.
 
 ## Build actuel
 
@@ -108,7 +110,9 @@ Sur ce Mac arm64, la configuration Release a compilé les trois cibles et
 CTest a exécuté 14 tests avec un test FBX ignoré. Une compilation sans
 wxWidgets ni Google Test a également réussi. L'utilisateur a confirmé
 l'affichage de la scène voiture et de l'éditeur avec les binaires CMake ;
-Linux et Windows ne sont pas encore validés. Les commandes figurent dans le
+la compilation, le lancement d'une application et les tests ont depuis été
+confirmés sous Linux. L'éditeur Linux reste à valider ; Windows est hors du
+périmètre de validation actuel. Les commandes figurent dans le
 [README](../README.md).
 
 ## Plan de développement
@@ -116,14 +120,13 @@ Linux et Windows ne sont pas encore validés. Les commandes figurent dans le
 La migration CMake commence avec les tests existants comme première référence.
 Elle progresse en parallèle avec le renforcement des tests, sans prétendre que
 la couverture actuelle est suffisante. Le portage des fonctionnalités suit la
-validation du moteur et de l'éditeur wxWidgets sur les trois plateformes ; la
+validation du moteur et de l'éditeur wxWidgets sur macOS et Linux ; la
 suppression du C# intervient en dernier.
 
-### 1. Migrer le build vers CMake et valider les trois plateformes
+### 1. Migrer le build vers CMake et valider macOS et Linux
 
-- Cibler Windows x64, macOS arm64 et Linux x64. Définir les versions de
-  systèmes et de compilateurs retenues, les prérequis et les procédures
-  reproductibles.
+- Valider macOS arm64 et Linux x64. Définir les versions de systèmes et de
+  compilateurs retenues, les prérequis et les procédures reproductibles.
 - Reproduire les cibles moteur, exécutable et éditeur wxWidgets, ainsi que
   leurs sources, options et dépendances. Garder possible la compilation du
   moteur sans imposer wxWidgets.
@@ -133,7 +136,7 @@ suppression du C# intervient en dernier.
 - Intégrer les Google Tests au build CMake, comparer les résultats et le rendu
   à la référence, puis actualiser scripts, CI et documentation.
 
-**Critère de passage :** sur chacune des trois plateformes, le moteur,
+**Critère de passage :** sur macOS et Linux, le moteur,
 l'exécutable et l'éditeur wxWidgets compilent et se lancent ; les tests et
 vérifications applicables sont exécutés et leurs résultats documentés. Les
 éventuelles limites de compatibilité sont identifiées, sans les confondre avec
@@ -146,8 +149,8 @@ une validation complète.
   Google Tests.
   - Sur macOS arm64, 23 tests P0 et un test de régénération d'identifiants ont
     été ajoutés : 38 tests passent au total, avec le test FBX ignoré. Leur
-    couverture reste partielle. Sous Linux, la suite reste à relancer après
-    correction d'une assertion ; son exécution sur Windows reste à vérifier.
+    couverture reste partielle. L'utilisateur rapporte que la suite passe sous
+    Linux après correction d'une assertion. Windows n'est pas validé.
 - Inventorier les comportements et formats à préserver, ainsi que les tests et
   ressources déjà disponibles. Compléter les tests Google Test pour couvrir
   les fonctions critiques du moteur, notamment transformations, physique,
@@ -177,7 +180,7 @@ leurs limites et les comportements encore non vérifiés sont connus.
   pas une limitation du périmètre.
 - Préserver les formats et les workflows existants ; ajouter les tests de
   non-régression nécessaires et vérifier les fonctionnalités reprises sur
-  Windows, macOS et Linux.
+  macOS et Linux.
 
 **Critère de passage :** l'inventaire est complet et chaque fonctionnalité de
 l'éditeur C# a été reprise et validée dans wxWidgets sur les plateformes
@@ -189,7 +192,7 @@ concernées, avec les incompatibilités éventuelles traitées.
   éléments d'interopérabilité devenus inutiles, après avoir identifié leurs
   éventuels autres usages.
 - Mettre à jour la solution, les scripts, la CI et la documentation ; relancer
-  les builds et les tests sur les trois plateformes.
+  les builds et les tests sur macOS et Linux.
 
 **Critère de passage :** aucune fonctionnalité ou dépendance encore nécessaire
 ne repose sur l'éditeur C#, et les validations multiplateformes restent

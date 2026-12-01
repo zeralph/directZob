@@ -4,9 +4,10 @@
 
 Cette liste propose des tests Google Test pour accompagner la migration CMake
 et le transfert des fonctionnalités de l'éditeur C# vers wxWidgets. Elle est
-établie par lecture du code le 1er décembre 2026 ; les cases désignent des
-travaux **à faire**, pas des tests déjà validés. Elle ne garantit pas à elle
-seule l'absence de régression. L'[inventaire des éditeurs](migration-editeur-csharp-wxwidgets.md)
+établie par lecture du code le 1er décembre 2026 ; les cases cochées désignent
+des scénarios implémentés et validés, les autres des travaux à compléter.
+Elle ne garantit pas à elle seule l'absence de régression.
+L'[inventaire des éditeurs](migration-editeur-csharp-wxwidgets.md)
 précise les comportements à reprendre et les questions encore ouvertes.
 
 La suite est assemblée dans
@@ -16,9 +17,9 @@ constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
 commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 38 tests passent et
-le test FBX est ignoré. Sous Linux, la suite s'est arrêtée sur une assertion
-lors de l'import d'un asset ; le correctif correspondant reste à y vérifier.
-Les tests Windows restent à exécuter.
+le test FBX est ignoré. L'utilisateur rapporte que la suite passe sous Linux
+après correction de l'assertion lors de l'import d'un asset. La validation se
+concentre sur macOS et Linux ; Windows n'est pas validé dans ce travail.
 
 La configuration [CMake](../CMakeLists.txt) désactive actuellement FBX et
 enregistre un exécutable de tests dans CTest. Les commandes de build et de test
@@ -32,8 +33,8 @@ figurent dans le [README](../README.md).
 - **P2** : approfondir les cas limites et les fonctionnalités conditionnelles.
 
 Pour chaque case : choisir une fixture minimale et versionnée, définir le
-résultat attendu, implémenter les assertions, puis exécuter le test sur les
-trois plateformes concernées. Ne cocher qu'après validation ; noter les
+résultat attendu, implémenter les assertions, puis exécuter le test sur macOS
+et Linux. Ne cocher qu'après validation ; noter les
 échecs, les dépendances et les tests ignorés avec leur raison. Certains
 scénarios décrivent un **comportement cible** encore absent ou à spécifier :
 ne pas figer un bug actuel comme référence et ne pas supposer qu'un test cible
@@ -62,8 +63,8 @@ une copie de [`camera.png`](../resources/camera.png) comme texture.
 La couverture reste partielle : notamment références internes/externes après
 duplication, pause et restauration réelles dans l'éditeur, diagnostic d'une
 scène sans caméra et cas limites des chemins. Les cases restent ouvertes tant
-que leurs scénarios complets et leur exécution sur les trois plateformes ne
-sont pas validés. Le test de restauration actuel exerce la sauvegarde des
+que leurs scénarios complets et leur exécution sur macOS et Linux ne sont pas
+validés. Le test de restauration actuel exerce la sauvegarde des
 transformations du moteur, pas le workflow Play/Pause/Stop de wxWidgets.
 Un test supplémentaire vérifie que la régénération des identifiants conserve
 le type et le sous-type des objets, caméras et lumières.
@@ -94,7 +95,7 @@ le type et le sous-type des objets, caméras et lumières.
 
 ### Physique et caméras
 
-- [ ] **Colliders primitifs** : conserver le test existant box/sphere/capsule ;
+- [x] **Colliders primitifs** : conserver le test existant box/sphere/capsule ;
   compléter par création via chargement de scène, initialisation répétée,
   déchargement et rechargement. Vérifier un seul collider attendu par forme
   et l'absence de crash ou de corps résiduel.
@@ -113,15 +114,15 @@ le type et le sous-type des objets, caméras et lumières.
 
 - [ ] **Chemins** : sérialiser/désérialiser `ZobFilePath` et vérifier nom,
   fichier, caractère relatif ou absolu et chemin résolu. Couvrir espaces,
-  séparateurs, dossier temporaire déplacé et ressource absente sur les trois
-  systèmes ; respecter le contrat existant des chargeurs.
+    séparateurs, dossier temporaire déplacé et ressource absente sur macOS et
+    Linux ; respecter le contrat existant des chargeurs.
 - [ ] **OBJ et matériaux** : ajouter une fixture OBJ/MTL minimale avec
   positions, normales, UV et texture ; vérifier géométrie, affectation du
   matériau et résolution de la texture, puis le déchargement.
 - [ ] **Export/import d'asset** : sauvegarder un objet avec enfant, composant
   et ressource en `.dza`, puis le réimporter avec et sans parent ; comparer la
   hiérarchie, les propriétés, les références et les chemins.
-- [ ] **Pack existant** : charger un `.dzp` de test contenant scène d'entrée,
+- [x] **Pack existant** : charger un `.dzp` de test contenant scène d'entrée,
   mesh et texture ; vérifier scène et ressources, puis déchargement et
   chargement d'une scène hors archive. Signaler explicitement une archive
   absente ou invalide sans crash : contrat à définir si nécessaire.
@@ -201,8 +202,8 @@ de l'implémentation plutôt que supposer qu'elle existe déjà.
 Les tests unitaires ou d'intégration ne prouvent pas à eux seuls que les
 fenêtres fonctionnent ni que les builds sont portables :
 
-- [ ] Construire moteur, exécutable, éditeur et tests avec CMake sur Windows
-  x64, macOS arm64 et Linux x64 ; tester aussi le moteur sans wxWidgets.
+- [ ] Construire moteur, exécutable, éditeur et tests avec CMake sur macOS
+  arm64 et Linux x64 ; tester aussi le moteur sans wxWidgets.
 - [ ] Lancer les tests via CTest sur chaque plateforme, enregistrer les
   résultats et les cas ignorés ; vérifier que les échecs produisent un code de
   sortie non nul et rendent la CI rouge.
@@ -212,7 +213,7 @@ fenêtres fonctionnent ni que les builds sont portables :
 - [ ] Valider dans l'interface les workflows de
   [l'inventaire éditeur](migration-editeur-csharp-wxwidgets.md), notamment
   dialogues, arbre, inspecteur, navigation, simulation, notifications et
-  publication, sur les trois plateformes.
+  publication, sur macOS et Linux.
 
 Ces vérifications complètent les Google Tests ; elles ne doivent pas être
 marquées comme réussies sur une plateforme sans exécution effective.

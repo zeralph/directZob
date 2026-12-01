@@ -6,8 +6,8 @@ A software 3D engine and wxWidgets editor.
 
 The CMake build targets macOS arm64, Linux x86_64 and Windows x64. It has been
 built and launched on macOS arm64. A Linux build and application launch have
-been reported successful, but the test suite has not yet completed
-successfully there. Windows remains unvalidated. FBX support is disabled: FBX
+been reported successful, as has the test suite. Current validation focuses on
+macOS and Linux; Windows is not being validated. FBX support is disabled: FBX
 meshes are not loaded and the FBX unit test is skipped.
 
 Run the commands below from the repository root unless stated otherwise. The
@@ -93,9 +93,9 @@ skipped; the car scene and editor were displayed.
 ### Linux x86_64
 
 These steps target a 64-bit x86 Linux system using Debian or Ubuntu packages.
-The build and application launch have been reported successful on Linux; the
-test suite still needs validation. Use a graphical session with an X11 display
-to run the application and editor; an XWayland display may also work.
+The build, application launch and test suite have been reported successful on
+Linux. Use a graphical session with an X11 display to run the application and
+editor; an XWayland display may also work.
 
 1. Install Git, the C++ toolchain, CMake and the development dependencies.
    The package names below apply to Debian/Ubuntu releases that provide

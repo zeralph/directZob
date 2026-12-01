@@ -15,8 +15,8 @@ n'a pas été lancé ; le lancement de l'éditeur wxWidgets sur macOS ne valide 
 les workflows ci-dessous. Les wrappers historiques ne sont pas nécessairement
 compatibles avec le moteur actuel : par exemple, leur appel à `SetVisible`
 utilise un seul argument alors que la déclaration actuelle en demande deux.
-Les cases ne seront cochées qu'après implémentation et validation sur Windows,
-macOS et Linux.
+Les cases ne seront cochées qu'après implémentation et validation sur macOS et
+Linux. Windows n'est pas inclus dans le périmètre de validation actuel.
 
 Statuts utilisés :
 
@@ -38,7 +38,7 @@ Statuts utilisés :
   wxWidgets propose nouveau/ouvrir/sauvegarder/sauvegarder sous, mais les
   dialogues ne proposent que `.dzs`, et `OnSaveAs` ajoute `\\` au chemin. Le
   moteur concatène ensuite chemin et nom : la sauvegarde doit être vérifiée et
-  rendue portable sur les trois systèmes. Vérifier également l'écrasement, le
+  rendue portable sur macOS et Linux. Vérifier également l'écrasement, le
   workspace et la sauvegarde rapide après ouverture ou sauvegarde sous.
   Sources : [C#](../DirectZobEditor/DirectZobEditorForm.cs#L303),
   [wxWidgets](../DirectZobEditorWx/MainWindowInterface.cpp#L620),
@@ -55,7 +55,7 @@ Statuts utilisés :
 - [ ] **Partiel — importer un asset `.dza`.** Les deux éditeurs appellent le
   chargeur d'assets ; wxWidgets choisit aussi le parent sélectionné, mais ajoute
   un séparateur Windows au répertoire. Vérifier la résolution des ressources et
-  le résultat avec et sans sélection sur les trois plateformes.
+  le résultat avec et sans sélection sur macOS et Linux.
   Sources : [C#](../DirectZobEditor/DirectZobEditorForm.cs#L947),
   [wxWidgets](../DirectZobEditorWx/ZobEditorManager.cpp#L904).
 
@@ -336,7 +336,7 @@ fonctionnalités C# éprouvées :
 
 Pour chaque case : préciser les comportements attendus, ajouter les tests
 unitaires ou d'intégration adaptés, et exécuter les scénarios d'interface sur
-Windows, macOS et Linux. Vérifier les fichiers `.dzs`, `.dza` et `.dzp` avec
+macOS et Linux. Vérifier les fichiers `.dzs`, `.dza` et `.dzp` avec
 des ressources représentatives, les messages d'erreur, ainsi que les limites
 FBX. La suppression du C# et de ses wrappers ne doit intervenir qu'une fois
 l'inventaire complété, les écarts traités et les workflows validés.
