@@ -138,7 +138,8 @@ cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release \
    `-S .` selects the project root and `-B build/cmake-release` selects the
    build directory. CMake also creates the build directory if it is missing.
    The bundled native libraries must be compatible with the Linux x86_64
-   compiler and ABI in use.
+   compiler and ABI in use. With GCC on Linux, CMake enables GNU C++17
+   extensions required by the bundled Optick headers.
 
    If CMake cannot find wxWidgets, append
    `-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config`. If it cannot find

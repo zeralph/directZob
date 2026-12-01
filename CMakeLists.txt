@@ -10,6 +10,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # Optick's empty variadic event macro requires GNU extensions with GCC.
+    set(CMAKE_CXX_EXTENSIONS ON)
+endif()
+
 option(DIRECTZOB_BUILD_EDITOR "Build the wxWidgets editor" ON)
 option(DIRECTZOB_BUILD_TESTS "Build the Google Test suite" OFF)
 
