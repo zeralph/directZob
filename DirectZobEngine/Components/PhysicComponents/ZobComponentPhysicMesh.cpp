@@ -24,9 +24,18 @@ void ZobComponentPhysicMesh::RemoveCollider()
 {
 	ZobComponentPhysicShape::RemoveCollider();
 	PhysicsCommon* pc = DirectZob::GetInstance()->GetPhysicsEngine()->GetPhysicsCommon();
-	pc->destroyConcaveMeshShape(m_concaveMeshShape);
-	pc->destroyTriangleMesh(m_triangleMesh);
+	if (m_concaveMeshShape)
+	{
+		pc->destroyConcaveMeshShape(m_concaveMeshShape);
+		m_concaveMeshShape = nullptr;
+	}
+	if (m_triangleMesh)
+	{
+		pc->destroyTriangleMesh(m_triangleMesh);
+		m_triangleMesh = nullptr;
+	}
 	delete m_triangleVertexArray;
+	m_triangleVertexArray = nullptr;
 	m_mesh = NULL;
 	free(m_concaveMeshVertices);
 	free(m_concaveMeshIndices);

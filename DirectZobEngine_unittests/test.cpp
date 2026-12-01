@@ -6,6 +6,7 @@
 #include "tests/ZobObject.h"
 #include "tests/Mesh.h"
 #include "tests/SceneLoader.h"
+#include "tests/RegressionP0.h"
 
 int main(int argc, char** argv)
 {

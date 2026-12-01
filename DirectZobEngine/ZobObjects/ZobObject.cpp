@@ -894,13 +894,8 @@ void ZobObject::ResetPhysic()
 
 ZobObject* ZobObject::Duplicate()
 {
-	TiXmlElement n = TiXmlElement("tmp_root");
-	
 	TiXmlDocument doc(XML_ELEMENT_SCENE);
-	//TiXmlDeclaration* decl = new TiXmlDeclaration("1.0", "", "");
-	//doc.LinkEndChild(decl);
 	SaveRecusrive(&doc, this);
-	doc.SaveFile("D:\\text.xml");	
 	ZobObject* z = SceneLoader::LoadAsset(this->GetParent(), (TiXmlElement*)doc.FirstChild());
 	z->SetName(z->GetName() + "_duplicate");
 	return z;

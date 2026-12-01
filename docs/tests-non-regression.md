@@ -1,0 +1,214 @@
+# Tests de non-régression à réaliser
+
+## Objectif et état actuel
+
+Cette liste propose des tests Google Test pour accompagner la migration CMake
+et le transfert des fonctionnalités de l'éditeur C# vers wxWidgets. Elle est
+établie par lecture du code le 1er décembre 2026 ; les cases désignent des
+travaux **à faire**, pas des tests déjà validés. Elle ne garantit pas à elle
+seule l'absence de régression. L'[inventaire des éditeurs](migration-editeur-csharp-wxwidgets.md)
+précise les comportements à reprendre et les questions encore ouvertes.
+
+La suite est assemblée dans
+[`test.cpp`](../DirectZobEngine_unittests/test.cpp) et ses fichiers
+[`tests/`](../DirectZobEngine_unittests/tests/). Elle vérifie notamment le
+constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
+la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
+déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
+commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 37 tests passent et
+le test FBX est ignoré ; ce résultat ne valide pas Windows ni Linux.
+
+La configuration [CMake](../CMakeLists.txt) désactive actuellement FBX et
+enregistre un exécutable de tests dans CTest. Les commandes de build et de test
+figurent dans le [README](../README.md).
+
+## Priorités et méthode
+
+- **P0** : protéger les parcours critiques et les régressions déjà rencontrées,
+  avant la suite des changements importants sur le moteur et l'éditeur.
+- **P1** : compléter les contrats du moteur et les workflows de migration.
+- **P2** : approfondir les cas limites et les fonctionnalités conditionnelles.
+
+Pour chaque case : choisir une fixture minimale et versionnée, définir le
+résultat attendu, implémenter les assertions, puis exécuter le test sur les
+trois plateformes concernées. Ne cocher qu'après validation ; noter les
+échecs, les dépendances et les tests ignorés avec leur raison. Certains
+scénarios décrivent un **comportement cible** encore absent ou à spécifier :
+ne pas figer un bug actuel comme référence et ne pas supposer qu'un test cible
+passera avant sa correction.
+
+Les tests doivent être indépendants, nettoyer leur état moteur et leurs
+fichiers temporaires, et éviter d'écrire dans les ressources versionnées.
+Comparer les nombres flottants avec une tolérance justifiée. Préférer des
+fixtures petites et déterministes ; vérifier la disponibilité et les droits
+des ressources existantes avant de les réutiliser. La suite actuelle initialise
+un moteur partagé : l'exécution aléatoire a été vérifiée sur macOS, mais
+l'exécution parallèle n'est pas validée.
+
+## P0 — Scènes, physique et ressources
+
+### Avancement
+
+Les 23 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
+vérifient notamment scènes et assets, hiérarchie, duplication, colliders,
+caméras, chemins, OBJ/MTL/textures, packs et erreurs de chargement. Les
+[fixtures](../DirectZobEngine_unittests/fixtures/p0/) sont copiées dans des
+répertoires temporaires pour les tests qui écrivent. Les archives de test
+contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
+une copie de [`camera.png`](../resources/camera.png) comme texture.
+
+La couverture reste partielle : notamment références internes/externes après
+duplication, pause et restauration réelles dans l'éditeur, diagnostic d'une
+scène sans caméra et cas limites des chemins. Les cases restent ouvertes tant
+que leurs scénarios complets et leur exécution sur les trois plateformes ne
+sont pas validés. Le test de restauration actuel exerce la sauvegarde des
+transformations du moteur, pas le workflow Play/Pause/Stop de wxWidgets.
+
+### Scènes et objets
+
+- [ ] **Chargement représentatif** : charger une petite scène `.dzs` avec
+  hiérarchie, caméra, lumière, mesh et composants ; vérifier leurs propriétés
+  et leurs références, pas seulement les nombres d'objets et de matériaux.
+- [ ] **Sauvegarde puis relecture** : créer ou modifier une scène, la
+  sauvegarder dans un répertoire temporaire, la décharger et la recharger ;
+  comparer noms, hiérarchie, transformations, composants, propriétés, caméra
+  active et chemins de ressources attendus.
+- [ ] **Cycles de vie** : charger A, décharger, charger B puis recharger A ;
+  vérifier l'absence d'objets, matériaux, caméras ou références résiduels et
+  que le résultat de A est stable. Couvrir aussi la création d'une scène vide.
+- [ ] **Erreur de chargement** : fichier absent, XML malformé et ressource
+  manquante ; définir le contrat d'erreur, vérifier son signalement, l'absence
+  de crash et la possibilité de charger ensuite une scène valide. Ces cas
+  peuvent nécessiter une correction du moteur.
+- [ ] **Hiérarchie** : création, reparentage et suppression d'un sous-arbre ;
+  vérifier parents, enfants, références et gestion des transformations selon
+  le contrat retenu. Définir et tester le refus des cycles et de l'auto-parentage.
+- [ ] **Identifiants et duplication** : dupliquer un objet avec enfants et
+  composants ; vérifier l'unicité des identifiants, les propriétés copiées et
+  les références internes/externes selon la sémantique choisie. Vérifier la
+  persistance des identifiants et références après sauvegarde/relecture.
+
+### Physique et caméras
+
+- [ ] **Colliders primitifs** : conserver le test existant box/sphere/capsule ;
+  compléter par création via chargement de scène, initialisation répétée,
+  déchargement et rechargement. Vérifier un seul collider attendu par forme
+  et l'absence de crash ou de corps résiduel.
+- [ ] **Simulation et arrêt** : avec un pas de temps contrôlé, vérifier qu'un
+  corps dynamique évolue, qu'un corps statique reste immobile et qu'une pause
+  n'avance pas la simulation ; tester la reprise et la destruction propre.
+- [ ] **Caméra de scène** : charger une scène avec caméra active, vérifier sa
+  sélection après chargement et son remplacement/suppression ; tester aussi
+  une scène sans caméra, avec un résultat et un diagnostic définis.
+- [ ] **Play/Pause/Stop éditeur** : depuis un état connu, lancer, modifier par
+  simulation, suspendre, reprendre puis arrêter ; vérifier la restauration des
+  transformations et propriétés. Définir et tester le sort des objets créés ou
+  supprimés pendant la simulation avant de considérer ce contrat comme acquis.
+
+### Fichiers et meshes
+
+- [ ] **Chemins** : sérialiser/désérialiser `ZobFilePath` et vérifier nom,
+  fichier, caractère relatif ou absolu et chemin résolu. Couvrir espaces,
+  séparateurs, dossier temporaire déplacé et ressource absente sur les trois
+  systèmes ; respecter le contrat existant des chargeurs.
+- [ ] **OBJ et matériaux** : ajouter une fixture OBJ/MTL minimale avec
+  positions, normales, UV et texture ; vérifier géométrie, affectation du
+  matériau et résolution de la texture, puis le déchargement.
+- [ ] **Export/import d'asset** : sauvegarder un objet avec enfant, composant
+  et ressource en `.dza`, puis le réimporter avec et sans parent ; comparer la
+  hiérarchie, les propriétés, les références et les chemins.
+- [ ] **Pack existant** : charger un `.dzp` de test contenant scène d'entrée,
+  mesh et texture ; vérifier scène et ressources, puis déchargement et
+  chargement d'une scène hors archive. Signaler explicitement une archive
+  absente ou invalide sans crash : contrat à définir si nécessaire.
+
+## P1 — Contrats moteur et migration de l'éditeur
+
+### Mathématiques, objets et composants
+
+- [ ] **Vecteurs et matrices** : addition, produit scalaire/vectoriel,
+  normalisation d'un vecteur non nul, composition et inversion de
+  transformations ; comparer à des résultats connus avec tolérance. Définir
+  les cas dégénérés avant de tester vecteur nul ou matrice singulière.
+- [ ] **Transformations** : compléter les tests de hiérarchie existants par
+  position/rotation/échelle locales et monde, avec parent transformé et
+  reparentage ; vérifier les valeurs selon la convention du moteur.
+- [ ] **Fabrique et cycle des composants** : créer les types effectivement
+  utilisés, vérifier leur association à l'objet, leur initialisation, leurs
+  propriétés et leur destruction ; vérifier le diagnostic d'un type inconnu.
+- [ ] **Variables exposées** : modifier puis sérialiser/recharger booléens,
+  entiers signés/non signés, réels, chaînes, vecteurs, couleurs, énumérations
+  et références ; vérifier types, valeurs, lecture seule et callbacks lorsqu'ils
+  s'appliquent, y compris une énumération non contiguë.
+- [ ] **Ressources partagées** : charger deux objets utilisant un même mesh
+  ou matériau, supprimer l'un puis décharger la scène ; vérifier la validité
+  de l'autre et l'absence d'état résiduel.
+
+### Fonctionnalités à reprendre dans wxWidgets
+
+Les assertions portent sur la logique métier accessible sans interface ; si
+elle est actuellement liée à wxWidgets, prévoir une séparation adaptée lors
+de l'implémentation plutôt que supposer qu'elle existe déjà.
+
+- [ ] **Commandes d'objets** : création, duplication, suppression, visibilité,
+  sélection/désélection et reparentage ; vérifier l'objet ciblé, les
+  descendants et l'état après sauvegarde/relecture.
+- [ ] **Inspecteur** : vérifier propagation des modifications et callbacks,
+  valeurs initiales d'énumérations non contiguës, références d'entités et
+  respect de la lecture seule. Définir le comportement d'une référence
+  supprimée ou incompatible.
+- [ ] **Sprite, caméra et lumière** : créer chaque type retenu, modifier ses
+  propriétés, sauvegarder/recharger et vérifier la ressource et le type.
+- [ ] **Gizmos et snap** : tester les calculs de translation et rotation en
+  espaces local/monde avec snap désactivé puis activé ; définir les arrondis
+  pour valeurs négatives et limites de pas.
+- [ ] **État et préférences** : enregistrer puis recharger les options
+  retenues de l'éditeur ; vérifier valeurs et gestion d'un fichier invalide.
+- [ ] **Publication** : quand le packer wxWidgets existera, créer un pack à
+  partir de plusieurs scènes et ressources, puis le charger avec le moteur ;
+  vérifier scène d'entrée, chemins, dépendances et signalement d'une
+  ressource absente. Définir le traitement des collisions de noms.
+- [ ] **Régénération des identifiants** : après spécification et portage,
+  vérifier unicité, mise à jour des références et sauvegarde/relecture.
+- [ ] **Journal** : vérifier que les événements et erreurs sont transmis une
+  fois au destinataire attendu, sans perte entre producteurs et consommateurs.
+
+## P2 — Formats et rendu
+
+- [ ] **glTF texte** : créer une fixture `.gltf` minimale compatible avec le
+  chargeur actuel et vérifier géométrie, sous-meshes, matériau et
+  transformations. Définir ensuite les cas à prendre en charge : indices de
+  tailles différentes, attributs optionnels, transformations TRS, données
+  entrelacées et fichiers invalides. Ces capacités ne sont pas acquises.
+- [ ] **GLB** : si le support binaire est retenu, ajouter une fixture `.glb`
+  et vérifier son chargement et les erreurs ; la détection actuelle de
+  l'extension ne démontre pas son support.
+- [ ] **FBX** : lorsque le support sera rétabli, réactiver le test existant et
+  ajouter une fixture représentative avec matériau et transformations. Garder
+  un motif d'ignorance explicite là où le SDK est indisponible.
+- [ ] **Textures et rendu CPU** : tester décodage et dimensions de petites
+  images représentatives, profondeur, clipping et pixels de triangles
+  déterministes dans un framebuffer hors écran si possible. Pour une image de
+  référence, définir les tolérances et vérifier leur stabilité multiplateforme
+  avant d'en faire un critère bloquant.
+
+## Vérifications complémentaires hors Google Test
+
+Les tests unitaires ou d'intégration ne prouvent pas à eux seuls que les
+fenêtres fonctionnent ni que les builds sont portables :
+
+- [ ] Construire moteur, exécutable, éditeur et tests avec CMake sur Windows
+  x64, macOS arm64 et Linux x64 ; tester aussi le moteur sans wxWidgets.
+- [ ] Lancer les tests via CTest sur chaque plateforme, enregistrer les
+  résultats et les cas ignorés ; vérifier que les échecs produisent un code de
+  sortie non nul et rendent la CI rouge.
+- [ ] Lancer l'exécutable avec une scène et l'éditeur, vérifier affichage,
+  caméra, interaction et fermeture. Le smoke test actuel ne compare pas le
+  rendu et son XML ne prouve pas à lui seul la correction de la scène.
+- [ ] Valider dans l'interface les workflows de
+  [l'inventaire éditeur](migration-editeur-csharp-wxwidgets.md), notamment
+  dialogues, arbre, inspecteur, navigation, simulation, notifications et
+  publication, sur les trois plateformes.
+
+Ces vérifications complètent les Google Tests ; elles ne doivent pas être
+marquées comme réussies sur une plateforme sans exécution effective.

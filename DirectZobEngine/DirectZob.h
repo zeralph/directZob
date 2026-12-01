@@ -73,7 +73,7 @@ public :
 	void					StopPhysic(bool reset);
 	inline bool				IsPhysicPlaying() const { return m_physicStarted; }
 	void					Init(mfb_window* window, int width, int height, bool bEditorMode);
-	void					LoadScene(std::string& path, std::string& file, DirectZob::engineCallback OnSceneLoaded, DirectZobType::sceneLoadingCallback OnSceneLoading);
+	void					LoadScene(std::string& path, std::string& file, DirectZob::engineCallback OnSceneLoaded, DirectZobType::sceneLoadingCallback OnSceneLoading, bool fromArchive = false);
 	void					LoadPack(std::string& path, std::string& file);
 	void					LoadZobObject(std::string& path, std::string& file);
 	void					Unload();

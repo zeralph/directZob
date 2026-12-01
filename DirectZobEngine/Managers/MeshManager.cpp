@@ -35,13 +35,19 @@ ZobSprite* MeshManager::CreateSprite()
 */
 Mesh* MeshManager::LoadMesh(ZobFilePath* zfp, ZobComponent* zm)
 {
-    DirectZob::LogInfo("Loading mesh '%s' at '%s'", zfp->GetName().c_str(), zfp->GetFullPath().c_str());
-	Mesh* outMesh = NULL;
-	//if (GetMesh(name) == NULL)
+	if (!zfp)
 	{
-		outMesh = new Mesh(zfp, zm);
-		m_meshes.push_back(outMesh);
+		DirectZob::LogError("Cannot load mesh: no file path provided");
+		return NULL;
 	}
+	DirectZob::LogInfo("Loading mesh '%s' at '%s'", zfp->GetName().c_str(), zfp->GetFullPath().c_str());
+	if (!zfp->IsValid())
+	{
+		DirectZob::LogError("[MESH] / '%s' not found", zfp->GetFullPath().c_str());
+		return NULL;
+	}
+	Mesh* outMesh = new Mesh(zfp, zm);
+	m_meshes.push_back(outMesh);
 	return outMesh;
 }
 
@@ -68,6 +74,11 @@ Mesh* MeshManager::GetMesh(const std::string& name) const
 
 Mesh* MeshManager::GetOrLoadMesh(ZobFilePath* zfp, ZobComponent* zm)
 {
+	if (!zfp)
+	{
+		DirectZob::LogError("Cannot load mesh: no file path provided");
+		return NULL;
+	}
 	Mesh* m = GetMesh(zfp->GetName());
 	if (!m)
 	{

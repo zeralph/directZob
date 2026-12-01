@@ -72,12 +72,12 @@ void DirectZob::LoadPack(std::string& path, std::string& file)
 	}
 }
 
-void DirectZob::LoadScene(std::string& path, std::string& file, DirectZob::engineCallback OnSceneLoaded, DirectZobType::sceneLoadingCallback OnSceneLoading)
+void DirectZob::LoadScene(std::string& path, std::string& file, DirectZob::engineCallback OnSceneLoaded, DirectZobType::sceneLoadingCallback OnSceneLoading, bool fromArchive)
 {
 	DirectZob::GetInstance()->GetEngine()->Start(NULL);
 	m_physicStarted = false;
 	m_onSceneLoaded = OnSceneLoaded;
-	SceneLoader::LoadScene(path, file, OnSceneLoading);
+	SceneLoader::LoadScene(path, file, OnSceneLoading, fromArchive);
 	if (m_text == NULL)
 	{
 		m_text = new Text2D(m_engine, m_events);
@@ -346,7 +346,7 @@ int DirectZob::RunAFrame(DirectZob::engineCallback OnSceneUpdated /*=NULL*/, Dir
 		{
 			std::string sceneName = "_menu.dzs";
 			std::string scenePath = DirectZob::GetInstance()->GetResourcePath();
-			DirectZob::GetInstance()->LoadScene(scenePath, sceneName, NULL, NULL);
+			DirectZob::GetInstance()->LoadScene(scenePath, sceneName, NULL, NULL, SceneLoader::LoadFromArchive());
 		}
 		if (m_engine->DrawGizmos())
 		{

@@ -1,0 +1,10 @@
+<Scene>
+    <Globals />
+    <ZobObject Guid="4002000099">
+        <Var Name="Name" value="ArchivedObject" />
+        <Var Name="Position" value="1;0;0;1" />
+        <Var Name="Scale" value="1;1;1;1" />
+        <Var Name="Quaternion" value="0;0;0;1" />
+        <Components />
+    </ZobObject>
+</Scene>

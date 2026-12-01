@@ -151,7 +151,7 @@ void ZobComponentText::DoAction()
 	if (m_action == eMenuAction::eAction_Load && m_actionArg.length() > 0)
 	{
 		std::string s = SceneLoader::GetResourcePath();
-		SceneLoader::LoadScene(s, m_actionArg, NULL);
+		SceneLoader::LoadScene(s, m_actionArg, NULL, SceneLoader::LoadFromArchive());
 	}
 	else if (m_action == eMenuAction::eAction_exit)
 	{

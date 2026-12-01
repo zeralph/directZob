@@ -23,12 +23,12 @@ class ZobComponentPhysicMesh : public ZobComponentPhysicShape
 		void					RemoveCollider() override;
 
 		Mesh*									m_mesh;
-		float*									m_concaveMeshVertices;
-		uint*									m_concaveMeshIndices;
+		float*									m_concaveMeshVertices = nullptr;
+		uint*									m_concaveMeshIndices = nullptr;
 		int										m_concaveMeshNbTriangles;
 		ZobFilePath								m_convexMeshPath;
-		reactphysics3d::TriangleVertexArray*	m_triangleVertexArray;
-		reactphysics3d::TriangleMesh*			m_triangleMesh;
-		reactphysics3d::ConcaveMeshShape*		m_concaveMeshShape;
+		reactphysics3d::TriangleVertexArray*	m_triangleVertexArray = nullptr;
+		reactphysics3d::TriangleMesh*			m_triangleMesh = nullptr;
+		reactphysics3d::ConcaveMeshShape*		m_concaveMeshShape = nullptr;
 
 };

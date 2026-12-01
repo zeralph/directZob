@@ -1,0 +1,64 @@
+<?xml version="1.0" ?>
+<Scene>
+    <Globals />
+    <ZobObject Guid="4002000001">
+        <Var Name="Name" value="Parent" />
+        <Var Name="Position" value="1;2;3;1" />
+        <Var Name="Scale" value="1;1;1;1" />
+        <Var Name="Quaternion" value="0;0;0;1" />
+        <Components>
+            <Component Type="Mesh" Guid="2007000001">
+                <Var Name="Enabled" value="True" />
+                <Var Name="File" value="triangle;./;triangle.obj;0" />
+            </Component>
+            <Component Type="PhysicBox" Guid="2007000002">
+                <Var Name="Enabled" value="True" />
+                <Var Name="Height" value="1;1;1;1" />
+            </Component>
+        </Components>
+        <ZobObject Guid="4002000002">
+            <Var Name="Name" value="Child" />
+            <Var Name="Position" value="2;0;0;1" />
+            <Var Name="Scale" value="1;1;1;1" />
+            <Var Name="Quaternion" value="0;0;0;1" />
+            <Components>
+                <Component Type="PhysicSphere" Guid="2007000003">
+                    <Var Name="Enabled" value="True" />
+                </Component>
+            </Components>
+        </ZobObject>
+        <ZobObject Guid="4002000003">
+            <Var Name="Name" value="Capsule" />
+            <Var Name="Position" value="0;0;3;1" />
+            <Var Name="Scale" value="1;1;1;1" />
+            <Var Name="Quaternion" value="0;0;0;1" />
+            <Components>
+                <Component Type="PhysicCapsule" Guid="2007000004">
+                    <Var Name="Enabled" value="True" />
+                </Component>
+            </Components>
+        </ZobObject>
+    </ZobObject>
+    <ZobObject Guid="4003000001">
+        <Var Name="Name" value="SceneCamera" />
+        <Var Name="Position" value="0;2;-5;1" />
+        <Var Name="Scale" value="1;1;1;1" />
+        <Var Name="Quaternion" value="0;0;0;1" />
+        <Var Name="FOV" value="60" />
+        <Var Name="Camera controller" value="base" />
+        <Components />
+    </ZobObject>
+    <ZobObject Guid="4004000001">
+        <Var Name="Name" value="SceneLight" />
+        <Var Name="Position" value="0;4;0;1" />
+        <Var Name="Scale" value="1;1;1;1" />
+        <Var Name="Quaternion" value="0;0;0;1" />
+        <Var Name="Color" value="255;255;255;255" />
+        <Var Name="Intensity" value="2" />
+        <Var Name="Distance" value="10" />
+        <Var Name="SpotAngle" value="0.5" />
+        <Var Name="Active" value="True" />
+        <Var Name="Type" value="Point" />
+        <Components />
+    </ZobObject>
+</Scene>

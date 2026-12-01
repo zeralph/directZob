@@ -6,6 +6,60 @@
 #include "Managers/CameraManager.h"
 #include "Misc/ZobXmlHelper.h"
 #include "../../dependencies/physfs/include/physfs.h"
+#include <limits>
+
+namespace
+{
+bool ReadArchiveFile(const std::string& name, std::string& contents)
+{
+	PHYSFS_File* file = PHYSFS_openRead(name.c_str());
+	if (!file)
+	{
+		DirectZob::LogError("Cannot open archive entry %s: %s", name.c_str(),
+			PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		return false;
+	}
+	const PHYSFS_sint64 length = PHYSFS_fileLength(file);
+	bool success = length >= 0 && static_cast<PHYSFS_uint64>(length) <= std::numeric_limits<size_t>::max()
+		&& static_cast<PHYSFS_uint64>(length) <= contents.max_size();
+	if (success)
+	{
+		contents.resize(static_cast<size_t>(length));
+		if (length > 0 && PHYSFS_readBytes(file, contents.data(), static_cast<PHYSFS_uint64>(length)) != length)
+		{
+			DirectZob::LogError("Cannot read archive entry %s: %s", name.c_str(),
+				PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+			success = false;
+		}
+	}
+	else
+	{
+		DirectZob::LogError("Invalid length for archive entry %s", name.c_str());
+	}
+	if (!PHYSFS_close(file))
+	{
+		DirectZob::LogError("Cannot close archive entry %s: %s", name.c_str(),
+			PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		success = false;
+	}
+	return success;
+}
+
+bool ValidateScene(const TiXmlDocument& doc, const std::string& name)
+{
+	if (doc.Error())
+	{
+		DirectZob::LogError("Error loading scene %s: %s", name.c_str(), doc.ErrorDesc());
+		return false;
+	}
+	if (!doc.FirstChildElement(XML_ELEMENT_SCENE))
+	{
+		DirectZob::LogError("Error loading scene %s: missing Scene element", name.c_str());
+		return false;
+	}
+	return true;
+}
+}
 
 //TODO !
 std::string							SceneLoader::m_path = "";
@@ -16,6 +70,8 @@ int									SceneLoader::m_nbZobObjectLoaded = 0;
 char								tmpBuffer[256];
 bool								SceneLoader::m_loadNextScene = false;
 bool								SceneLoader::m_loadFromArchive = false;
+bool								SceneLoader::m_nextLoadFromArchive = false;
+std::string							SceneLoader::m_mountedPackPath = "";
 DirectZobType::sceneLoadingCallback	SceneLoader::m_onSceneLoading = NULL;
 
 void SceneLoader::Update()
@@ -23,16 +79,19 @@ void SceneLoader::Update()
 	if (m_loadNextScene)
 	{
 		m_loadNextScene = false;
+		const std::string previousPath = m_path;
+		const std::string previousFile = m_file;
+		const bool previousFromArchive = m_loadFromArchive;
 		m_path = m_nextScenePath;
 		ZobFilePath::NormalizePath(m_path);
 		m_file = m_nextSceneName;
-		if(m_loadFromArchive)
+		m_loadFromArchive = m_nextLoadFromArchive;
+		const bool loaded = m_loadFromArchive ? LoadSceneInternalFromArchive() : LoadSceneInternalFromFiles();
+		if (!loaded)
 		{
-			LoadSceneInternalFromArchive();
-		}
-		else
-		{
-			LoadSceneInternalFromFiles();
+			m_path = previousPath;
+			m_file = previousFile;
+			m_loadFromArchive = previousFromArchive;
 		}
 		m_nextScenePath = "";
 		m_nextSceneName = "";
@@ -41,42 +100,71 @@ void SceneLoader::Update()
 
 void SceneLoader::LoadPack(std::string &path, std::string &file)
 {
-	PHYSFS_init(NULL);
+	m_loadNextScene = false;
+	if (!PHYSFS_isInit() && !PHYSFS_init(NULL))
+	{
+		DirectZob::LogError("Cannot initialize archive support: %s",
+			PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		return;
+	}
 	std::string fullPath = path + file;
-	int res = PHYSFS_mount(fullPath.c_str(), "", 1);
-	m_loadFromArchive = true;
-	if (!res)
+	const bool alreadyMounted = fullPath == m_mountedPackPath;
+	if (!alreadyMounted && !PHYSFS_mount(fullPath.c_str(), "", 0))
 	{
-		DirectZob::LogError("cannot load archive %s", fullPath.c_str());
-		exit(-1);
+		DirectZob::LogError("Cannot load archive %s: %s", fullPath.c_str(),
+			PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		return;
 	}
-	else
+	const char* entrySource = PHYSFS_getRealDir("0");
+	std::string entry;
+	bool valid = entrySource && fullPath == entrySource && ReadArchiveFile("0", entry)
+		&& !entry.empty() && entry.find('\0') == std::string::npos;
+	const char* sceneSource = valid ? PHYSFS_getRealDir(entry.c_str()) : nullptr;
+	valid = valid && sceneSource && fullPath == sceneSource;
+	std::string sceneContents;
+	if (valid)
 	{
-		int res = PHYSFS_exists("0");
-		if (res)
+		valid = ReadArchiveFile(entry, sceneContents);
+		if (valid)
 		{
-			PHYSFS_file* myfile = PHYSFS_openRead("0");
-			int fileLength = PHYSFS_fileLength(myfile);
-			char* myBuf;
-			myBuf = new char[fileLength + 1];
-			int length_read = PHYSFS_readBytes(myfile, myBuf, PHYSFS_fileLength(myfile));
-			myBuf[fileLength] = '\0';
-			m_loadNextScene = true;
-			m_nextScenePath = "";
-			m_nextSceneName = std::string(myBuf);
-		}
-		else
-		{
-			DirectZob::LogError("Entrypoint '0' not found in %s", fullPath.c_str());
-			exit(-1);
+			TiXmlDocument scene("Scene");
+			scene.Parse(sceneContents.c_str());
+			valid = ValidateScene(scene, fullPath + ":" + entry);
 		}
 	}
+	if (!valid)
+	{
+		DirectZob::LogError("Invalid entrypoint or scene in archive %s", fullPath.c_str());
+		if (!alreadyMounted && !PHYSFS_unmount(fullPath.c_str()))
+		{
+			DirectZob::LogError("Cannot unmount invalid archive %s: %s", fullPath.c_str(),
+				PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		}
+		return;
+	}
+	if (!alreadyMounted && !m_mountedPackPath.empty() && !PHYSFS_unmount(m_mountedPackPath.c_str()))
+	{
+		DirectZob::LogError("Cannot unmount archive %s: %s", m_mountedPackPath.c_str(),
+			PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		if (!PHYSFS_unmount(fullPath.c_str()))
+		{
+			DirectZob::LogError("Cannot unmount archive %s: %s", fullPath.c_str(),
+				PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
+		}
+		return;
+	}
+	m_mountedPackPath = fullPath;
+	m_onSceneLoading = NULL;
+	m_loadNextScene = true;
+	m_nextLoadFromArchive = true;
+	m_nextScenePath = "";
+	m_nextSceneName = entry;
 }
 
-void SceneLoader::LoadScene(std::string& path, std::string& file, DirectZobType::sceneLoadingCallback cb)
+void SceneLoader::LoadScene(std::string& path, std::string& file, DirectZobType::sceneLoadingCallback cb, bool fromArchive)
 {
 	m_onSceneLoading = cb;
-	m_nbZobObjectLoaded = 0;
+	m_nextLoadFromArchive = fromArchive;
 	m_nextScenePath = path;
 	m_nextSceneName = file;
 	m_loadNextScene = true;
@@ -211,6 +299,9 @@ void SceneLoader::UnloadScene()
 void SceneLoader::NewScene(std::string workspace)
 {
 	DirectZob::AddIndent();
+	m_loadNextScene = false;
+	m_loadFromArchive = false;
+	m_nextLoadFromArchive = false;
 	//UnloadScene();
 	if (workspace.length() > 0)
 	{
@@ -230,45 +321,44 @@ void SceneLoader::ResetEngine()
 	ZobObjectManager* zobObjectManager = DirectZob::GetInstance()->GetZobObjectManager();
 }
 
-void SceneLoader::LoadSceneInternalFromArchive()
+bool SceneLoader::LoadSceneInternalFromArchive()
 {
+	std::string contents;
+	if (!ReadArchiveFile(m_file, contents))
+	{
+		return false;
+	}
+	TiXmlDocument doc("Scene");
+	doc.ClearError();
+	doc.Parse(contents.c_str());
+	if (!ValidateScene(doc, m_file))
+	{
+		return false;
+	}
 	ResetEngine();
-	int res = PHYSFS_exists(m_file.c_str());
-	if (res)
-	{
-		PHYSFS_file* myfile = PHYSFS_openRead(m_file.c_str());
-		int fileLngth = PHYSFS_fileLength(myfile);
-		char* myBuf;
-		myBuf = new char[fileLngth + 1];
-		int length_read = PHYSFS_readBytes(myfile, myBuf, PHYSFS_fileLength(myfile));
-		myBuf[fileLngth] = '\0';
-		PHYSFS_close(myfile);
-		TiXmlDocument doc("Scene");
-		doc.ClearError();
-		//doc.LoadFile()
-		doc.Parse(myBuf);
-		ParseXml(&doc);
-	}
-	else
-	{
-		DirectZob::LogError("cannot find entryPoint %s", m_file.c_str());
-		exit(-1);
-	}
+	m_nbZobObjectLoaded = 0;
+	ParseXml(&doc);
+	return true;
 }
 
-void SceneLoader::LoadSceneInternalFromFiles()
+bool SceneLoader::LoadSceneInternalFromFiles()
 {
 	DirectZob::AddIndent();
 	DirectZob::LogWarning("WORKSPACE PATH : %s", m_path.c_str());
 	DirectZob::LogWarning("loading scene %s", m_file.c_str());
-	ResetEngine();
-	float x, y, z, fov, znear, zfar;
-	std::string name, fullPath;
 	TiXmlDocument doc("Scene");
-	fullPath = m_path + m_file;
+	const std::string fullPath = m_path + m_file;
 	doc.ClearError();
 	doc.LoadFile(fullPath.c_str());
+	if (!ValidateScene(doc, fullPath))
+	{
+		DirectZob::RemoveIndent();
+		return false;
+	}
+	ResetEngine();
+	m_nbZobObjectLoaded = 0;
 	ParseXml(&doc);
+	return true;
 }
 
 ZobObject* SceneLoader::LoadAsset(ZobObject* parent, const std::string& path, const std::string& file)

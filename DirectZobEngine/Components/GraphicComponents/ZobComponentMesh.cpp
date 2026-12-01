@@ -88,7 +88,10 @@ void ZobComponentMesh::PreUpdate(float dt, bool isPlaying)
 
 void ZobComponentMesh::SetVisible(bool v)
 { 
-	m_mesh->SetVisible(v); 
+	if (m_mesh)
+	{
+		m_mesh->SetVisible(v);
+	}
 }
 
 void ZobComponentMesh::PostUpdate(bool isPlaying)

@@ -17,6 +17,7 @@ Camera::Camera(ZobEntity::ZobType zobType, const std::string& name, eCameraType 
 	:ZobObject(zobType, ZobEntity::ZobSubType::subtype_zobCamera, name, parent)
 {
 	SET_CLASS_AND_NAME
+	m_name = name;
 	m_zobCameraController = NULL;
 	ChangeCameraController(type, m_type == ZobEntity::ZobType::type_editor);
 	m_controlerType = type;

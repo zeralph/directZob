@@ -86,43 +86,96 @@ Launch the applications from the repository root:
 ```
 
 The editor may depend on dynamic wxWidgets libraries at the location used
-during the build. On the tested Mac, 14 tests passed and the FBX test was
+during the build. On the tested Mac, 37 tests passed and the FBX test was
 skipped; the car scene and editor were displayed.
 
 ### Linux x86_64
 
-Install a C++ toolchain, CMake, X11, libxml2, zlib, wxWidgets and Google Test
-development packages. For example, on a Debian/Ubuntu release that provides
-wxWidgets 3.2:
+These steps target a 64-bit x86 Linux system using Debian or Ubuntu packages.
+They have not yet been validated on Linux. Use a graphical session with an X11
+display to run the application and editor; an XWayland display may also work.
+
+1. Install Git, the C++ toolchain, CMake and the development dependencies.
+   The package names below apply to Debian/Ubuntu releases that provide
+   wxWidgets 3.2:
 
 ```sh
 sudo apt update
-sudo apt install build-essential cmake libx11-dev libxml2-dev zlib1g-dev \
+sudo apt install git build-essential cmake libx11-dev libxml2-dev zlib1g-dev \
   libwxgtk3.2-dev libgtest-dev
 ```
 
-The application requires a graphical session with an X11 display; on Wayland,
-an XWayland display may be used. Configure, build and test:
+   Check that the architecture is `x86_64`, CMake is at least 3.18 and
+   wxWidgets is at least 3.2:
 
 ```sh
+uname -m
+cmake --version
+wx-config --version
+```
+
+2. Obtain the project and enter its root directory. For a fresh clone of the
+   CMake transition branch:
+
+```sh
+git clone --branch cmake_transition https://github.com/zeralph/directZob.git
+cd directZob
+```
+
+   If you already have the repository, enter its root and switch to the branch
+   containing the CMake files instead. All the remaining commands assume this
+   root as the current directory.
+
+3. Create a separate build directory and configure a Release build with the
+   editor and unit tests enabled:
+
+```sh
+mkdir -p build/cmake-release
 cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release \
-  -DDIRECTZOB_BUILD_TESTS=ON
+  -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=ON
+```
+
+   `-S .` selects the project root and `-B build/cmake-release` selects the
+   build directory. CMake also creates the build directory if it is missing.
+   The bundled native libraries must be compatible with the Linux x86_64
+   compiler and ABI in use.
+
+   If CMake cannot find wxWidgets, append
+   `-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config`. If it cannot find
+   Google Test, append `-DCMAKE_PREFIX_PATH=/path/to/gtest`. If your
+   distribution's Google Test package does not provide usable libraries,
+   build and install them using the
+   [Google Test build instructions](https://github.com/google/googletest/blob/main/googletest/README.md)
+   and point `CMAKE_PREFIX_PATH` to the installation.
+
+4. Compile the engine, application, editor and tests:
+
+```sh
 cmake --build build/cmake-release --parallel
+```
+
+   Run the same command after changing source files to rebuild. To limit
+   parallel jobs, replace `--parallel` with, for example, `--parallel 4`.
+
+5. Run the tests:
+
+```sh
 cmake -E chdir build/cmake-release ctest --output-on-failure
 ```
 
-If needed, specify `-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config` and/or
-`-DCMAKE_PREFIX_PATH=/path/to/gtest` when configuring. If your distribution's
-Google Test package does not provide usable libraries, build and install them
-using the [Google Test build instructions](https://github.com/google/googletest/blob/main/googletest/README.md)
-and point `CMAKE_PREFIX_PATH` to the installation.
+   CTest runs the test executable from the repository root to locate its
+   fixtures. The FBX test is skipped because FBX support is disabled.
 
-Launch from the repository root:
+6. Launch the car scene and the wxWidgets editor from the repository root:
 
 ```sh
 ./build/cmake-release/DirectZobExe --scene ./resources/_carTest.dzs --width 960 --height 540
 ./build/cmake-release/DirectZobEditor
 ```
+
+To build only the engine and application without the editor or tests, configure
+a separate directory with `-DDIRECTZOB_BUILD_EDITOR=OFF` and
+`-DDIRECTZOB_BUILD_TESTS=OFF`, then build that directory as above.
 
 ### Windows x64
 

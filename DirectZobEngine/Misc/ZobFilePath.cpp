@@ -4,6 +4,36 @@
 #include <filesystem>
 #include <iostream>
 
+namespace
+{
+std::string ArchivePath(const std::string& path, const std::string& file)
+{
+	std::string combined = path + file;
+	std::replace(combined.begin(), combined.end(), '\\', '/');
+	const auto first = combined.find_first_not_of('/');
+	if (first == std::string::npos)
+	{
+		DirectZob::LogError("Empty archive resource path");
+		return "";
+	}
+	std::filesystem::path normalized = std::filesystem::path(combined.substr(first)).lexically_normal();
+	if (normalized.has_root_name() || normalized.has_root_directory())
+	{
+		DirectZob::LogError("Invalid archive resource path: %s", combined.c_str());
+		return "";
+	}
+	for (const auto& part : normalized)
+	{
+		if (part == "..")
+		{
+			DirectZob::LogError("Archive resource path escapes its root: %s", combined.c_str());
+			return "";
+		}
+	}
+	return normalized.generic_string();
+}
+}
+
 ZobFilePath::ZobFilePath()
 {
 	m_fileType = eFileType_any;
@@ -70,11 +100,11 @@ bool ZobFilePath::IsValid()
 	}
 	if (SceneLoader::LoadFromArchive())
 	{
-		std::string fp = m_path + m_file;
-		std::filesystem::path pp = std::filesystem::path(fp.c_str());
-		std::filesystem::path p = std::filesystem::weakly_canonical(pp);
-		fp = p.u8string();
-		std::replace(fp.begin(), fp.end(), '\\', '/');
+		const std::string fp = ArchivePath(m_path, m_file);
+		if (fp.empty())
+		{
+			return false;
+		}
 		return PHYSFS_exists(fp.c_str());
 	}
 	else
@@ -174,11 +204,11 @@ void ZobFilePath::LoadData()
 	}
 	if (SceneLoader::LoadFromArchive())
 	{
-		std::string fp = m_path + m_file;
-		std::filesystem::path pp = std::filesystem::path(fp.c_str());
-		std::filesystem::path p = std::filesystem::weakly_canonical(pp);
-		fp = p.u8string();
-		std::replace(fp.begin(), fp.end(), '\\', '/');
+		const std::string fp = ArchivePath(m_path, m_file);
+		if (fp.empty())
+		{
+			return;
+		}
 		if (PHYSFS_exists(fp.c_str()))
 		{
 			PHYSFS_file* m_phyFile = PHYSFS_openRead(fp.c_str());
