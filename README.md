@@ -1,116 +1,181 @@
 # directZob
-A full software 3D engine
 
-Windows : [![Windows](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_windows_build?branchName=master)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=master) Linux : [![Build Status](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_linux_build?branchName=master)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=5&branchName=master) MacOs: [![Build Status](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_macos_build?branchName=master)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=3&branchName=master)
+A software 3D engine and wxWidgets editor.
 
-## Requirements
+## CMake build
 
-### CMake build (in progress)
+The CMake build targets macOS arm64, Linux x86_64 and Windows x64. It has been
+built and launched on macOS arm64; the Linux and Windows instructions below
+still need validation. FBX support is disabled: FBX meshes are not loaded and
+the FBX unit test is skipped.
 
-CMake 3.18 or later and a C++17 compiler are required. The initial CMake
-configuration uses the native libraries in `dependencies/`; it has been built
-on macOS arm64, but Linux x86_64 and Windows x64 have not yet been validated.
-FBX support is disabled in this configuration. Gyp and its existing scripts
-remain available during the transition.
+Run the commands below from the repository root unless stated otherwise. The
+repository contains the native ReactPhysics3D, Gainput, Optick, PhysFS and
+tinygltf libraries used by CMake. Their architecture and ABI must match the
+target compiler and platform.
 
-On macOS, with wxWidgets 3.2 and Google Test 1.10 or later installed:
+### Common requirements and options
+
+- CMake 3.18 or later and a C++17 compiler.
+- wxWidgets 3.2 or later, including its `core`, `base`, `xrc` and `richtext`
+  components, to build the editor.
+- Google Test 1.10 or later to build the optional tests.
+
+The editor is enabled by default. Configure with
+`-DDIRECTZOB_BUILD_EDITOR=OFF` to build the engine and application without
+wxWidgets. Tests are disabled by default; enable them with
+`-DDIRECTZOB_BUILD_TESTS=ON`.
+
+The examples build Release. For a single-configuration generator such as Unix
+Makefiles, use a separate build directory and set `-DCMAKE_BUILD_TYPE=Debug`
+to build Debug. For Visual Studio, select `--config Debug` in both the build
+and CTest commands and provide matching Debug dependencies. Debug has not yet
+been validated on these platforms; on Windows, the current CMake configuration
+links the bundled Release ReactPhysics3D library even for Debug.
+
+CTest runs the test executable from the repository root so it can find the
+fixtures. For detailed output, run
+`cmake -E chdir <build-directory> ctest -V`; with Visual Studio also pass
+`-C Release` or `-C Debug`.
+
+### macOS arm64
+
+Install Xcode or the Xcode Command Line Tools, CMake, wxWidgets and Google Test.
+For example, if Homebrew supports your macOS version:
+
+```sh
+xcode-select --install
+brew install cmake wxwidgets googletest
+```
+
+Configure, build and test:
 
 ```sh
 cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release \
   -DDIRECTZOB_BUILD_TESTS=ON
 cmake --build build/cmake-release --parallel
-ctest --test-dir build/cmake-release --output-on-failure
+cmake -E chdir build/cmake-release ctest --output-on-failure
 ```
 
 If `wx-config` is not on `PATH`, add
 `-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config` to the configure command.
-For a nonstandard Google Test installation, use
-`-DCMAKE_PREFIX_PATH=/path/to/gtest`; the local installation described below
-can be selected with `-DCMAKE_PREFIX_PATH="$PWD/build/gtest"`.
+If Google Test is installed outside CMake's search paths, add
+`-DCMAKE_PREFIX_PATH=/path/to/gtest`. For example, an installation under
+`build/gtest` can be selected with `-DCMAKE_PREFIX_PATH="$PWD/build/gtest"`.
+CMake defaults to a macOS 15.0 deployment target; it can be overridden with
+`-DCMAKE_OSX_DEPLOYMENT_TARGET=<version>`, subject to dependency compatibility.
 
-The editor is enabled by default; set `-DDIRECTZOB_BUILD_EDITOR=OFF` to build
-without wxWidgets. Tests are optional and default to off. From the repository
-root, the resulting applications can be launched with:
+If Google Test is unavailable as a package, an alternative is to build it
+locally (requires Git):
+
+```sh
+git clone --branch v1.18.0 --depth 1 https://github.com/google/googletest.git build/googletest-source
+cmake -S build/googletest-source -B build/googletest-build -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_INSTALL_PREFIX="$PWD/build/gtest" -DBUILD_GMOCK=OFF
+cmake --build build/googletest-build --parallel
+cmake --install build/googletest-build
+```
+
+Then configure directZob with `-DCMAKE_PREFIX_PATH="$PWD/build/gtest"`.
+
+Launch the applications from the repository root:
 
 ```sh
 ./build/cmake-release/DirectZobExe --scene ./resources/_carTest.dzs --width 960 --height 540
 ./build/cmake-release/DirectZobEditor
 ```
 
-CTest runs the tests from the repository root to locate their fixtures. The
-FBX test is skipped when FBX support is disabled. The editor may depend on
-the dynamic wxWidgets libraries from the installation used at build time.
-The CMake-built applications have been visually checked on one macOS arm64
-machine; equivalent checks are still needed on Linux and Windows.
+The editor may depend on dynamic wxWidgets libraries at the location used
+during the build. On the tested Mac, 14 tests passed and the FBX test was
+skipped; the car scene and editor were displayed.
 
-### gyp build system
+### Linux x86_64
 
-To build the engine solution, you will need to have gyp installed on your machine.
-gyp can be found as packages for linux distributions, otherwise it can be installed with pip.
-
-Make sure that you installed python v3, and pip, maybe through the official install :
-https://pip.pypa.io/en/stable/installing/
-
-For some reason, the gyp package in pip repository may not want to install. Installing the latest version can be done manually with the command :
-pip install git+https://chromium.googlesource.com/external/gyp
-
-
-### Windows
-
-On windows, vs2017 or the "Build Tools for Visual Studio 2017 (version 15.0)" aka MsBuild, and the windows SDK are required to compile the project. Downloads are available here :
-https://my.visualstudio.com/Downloads?q=Visual%20Studio%202017
-
-### Linux
-
-On linux, compilation is supported with gcc 7.5. The following additional packages are needed : libx11-dev, libxml2-dev
-
-### macOS
-
-From the repository directory, build and run the car test with:
+Install a C++ toolchain, CMake, X11, libxml2, zlib, wxWidgets and Google Test
+development packages. For example, on a Debian/Ubuntu release that provides
+wxWidgets 3.2:
 
 ```sh
-./buildMacos.sh Release
-./carTestMacos.sh
+sudo apt update
+sudo apt install build-essential cmake libx11-dev libxml2-dev zlib1g-dev \
+  libwxgtk3.2-dev libgtest-dev
 ```
 
-Use `Debug` instead of `Release` to build or run the debug configuration. The
-executable is generated at `build/out/<configuration>/DirectZobExe`.
-`./buildMacos.sh Clean` removes the generated `build` directory.
-
-#### macOS unit tests
-
-The tests require `pkg-config` and Google Test 1.10 or later with its static
-library. For example, install them with `brew install pkgconf googletest`.
-Then run:
+The application requires a graphical session with an X11 display; on Wayland,
+an XWayland display may be used. Configure, build and test:
 
 ```sh
-./testMacos.sh
-./testMacos.sh --gtest_filter=ZobObject.*
+cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release \
+  -DDIRECTZOB_BUILD_TESTS=ON
+cmake --build build/cmake-release --parallel
+cmake -E chdir build/cmake-release ctest --output-on-failure
 ```
 
-The script builds the Release test executable and runs it from the repository
-root, so the existing scene and mesh fixtures can be found. Google Test options
-are forwarded to the executable. The FBX test is skipped on macOS while FBX
-support is disabled.
+If needed, specify `-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config` and/or
+`-DCMAKE_PREFIX_PATH=/path/to/gtest` when configuring. If your distribution's
+Google Test package does not provide usable libraries, build and install them
+using the [Google Test build instructions](https://github.com/google/googletest/blob/main/googletest/README.md)
+and point `CMAKE_PREFIX_PATH` to the installation.
 
-If Homebrew cannot install Google Test on your macOS version, build it locally:
+Launch from the repository root:
 
 ```sh
-mkdir -p build/gtest-source
-curl -fL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz -o build/gtest-source/googletest.tar.gz
-echo "6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5  build/gtest-source/googletest.tar.gz" | shasum -a 256 -c -
-tar -xzf build/gtest-source/googletest.tar.gz -C build/gtest-source
-cmake -S build/gtest-source/googletest-1.18.0 -B build/gtest-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_INSTALL_PREFIX="$PWD/build/gtest" -DBUILD_GMOCK=OFF
-cmake --build build/gtest-build
-cmake --install build/gtest-build
+./build/cmake-release/DirectZobExe --scene ./resources/_carTest.dzs --width 960 --height 540
+./build/cmake-release/DirectZobEditor
 ```
 
-`testMacos.sh` detects this local installation automatically. Cleaning the build
-directory removes it.
+### Windows x64
 
-## Gyp documentation
+Install Visual Studio 2022 or its Build Tools with **Desktop development with
+C++**, the Windows SDK and CMake. Use an x64 MSVC toolchain; the bundled Windows
+libraries are not configured for MinGW or ARM64.
 
-VC++ compiler flags:
-https://github.com/chromium/gyp/blob/master/pylib/gyp/MSVSSettings_test.py
+Install or build wxWidgets 3.2 or later for x64 with the same MSVC toolset and
+runtime as the application. For example, with the complete wxWidgets 3.2.6
+source distribution, open an **x64 Native Tools Command Prompt for VS 2022**
+and build its Release static libraries:
 
+```bat
+cd /d C:\wxWidgets-3.2.6\build\msw
+nmake /f makefile.vc BUILD=release TARGET_CPU=X64
+```
 
+This example expects the wxWidgets sources at `C:\wxWidgets-3.2.6` and the
+resulting libraries under `lib\vc_x64_lib`. Adjust the paths below for your
+installation. Alternatively, use compatible prebuilt wxWidgets libraries.
+
+Install Google Test for x64 MSVC. For example, in PowerShell from the directZob
+repository root, build a local Release installation:
+
+```powershell
+git clone --branch v1.18.0 --depth 1 https://github.com/google/googletest.git build/gtest-source
+cmake -S build/gtest-source -B build/gtest-build -G "Visual Studio 17 2022" -A x64 `
+  -DCMAKE_INSTALL_PREFIX="$PWD/build/gtest" -DBUILD_GMOCK=OFF -Dgtest_force_shared_crt=ON
+cmake --build build/gtest-build --config Release --parallel
+cmake --install build/gtest-build --config Release
+```
+
+Configure directZob from PowerShell, using your wxWidgets and Google Test
+paths. The example uses Visual Studio 2022 and the local Google Test install:
+
+```powershell
+cmake -S . -B build/cmake-release -G "Visual Studio 17 2022" -A x64 `
+  -DDIRECTZOB_BUILD_TESTS=ON `
+  -DwxWidgets_ROOT_DIR=C:/wxWidgets-3.2.6 `
+  -DwxWidgets_LIB_DIR=C:/wxWidgets-3.2.6/lib/vc_x64_lib `
+  -DCMAKE_PREFIX_PATH="$PWD/build/gtest"
+cmake --build build/cmake-release --config Release --parallel
+cmake -E chdir build/cmake-release ctest -C Release --output-on-failure
+```
+
+Launch from the repository root:
+
+```powershell
+.\build\cmake-release\Release\DirectZobExe.exe --scene .\resources\_carTest.dzs --width 960 --height 540
+.\build\cmake-release\Release\DirectZobEditor.exe
+```
+
+CMake copies the bundled Gainput, Optick and PhysFS DLLs next to each built
+executable. If wxWidgets or Google Test uses DLLs, their runtime DLLs must
+also be available to Windows, for example on `PATH`. Use a matching Release
+or Debug build of each dependency.
