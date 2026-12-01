@@ -27,6 +27,8 @@
 #define	REACTPHYSICS3D_CONFIGURATION_H
 
 // Libraries
+// directZob modification: declare the fixed-width integer types used below.
+#include <cstdint>
 #include <limits>
 #include <cfloat>
 #include <utility>
