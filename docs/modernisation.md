@@ -97,31 +97,29 @@ Ce chemin ouvre une fenêtre et ne constitue pas un test de rendu automatisé
 comparant des images. Le résultat XML est construit avec zéro échec en fin de
 boucle : il ne suffit pas à lui seul à établir que la scène est correcte.
 
+### Première configuration CMake
+
+[`CMakeLists.txt`](../CMakeLists.txt) construit le moteur, l'exécutable et
+l'éditeur wxWidgets, ainsi que les tests en option. L'éditeur peut être
+désactivé pour construire le moteur sans wxWidgets. La configuration utilise
+les bibliothèques natives du dépôt et n'active pas FBX ; Gyp reste disponible.
+
+Sur ce Mac arm64, la configuration Release a compilé les trois cibles et
+CTest a exécuté 14 tests avec un test FBX ignoré. Une compilation sans
+wxWidgets ni Google Test a également réussi. L'utilisateur a confirmé
+l'affichage de la scène voiture et de l'éditeur avec les binaires CMake ;
+Linux et Windows ne sont pas encore validés. Les commandes figurent dans le
+[README](../README.md).
+
 ## Plan de développement
 
-Les étapes sont ordonnées : les tests établissent la référence avant la
-migration du build ; le portage des fonctionnalités suit la validation du
-moteur et de l'éditeur wxWidgets sur les trois plateformes ; la suppression du
-C# intervient en dernier.
+La migration CMake commence avec les tests existants comme première référence.
+Elle progresse en parallèle avec le renforcement des tests, sans prétendre que
+la couverture actuelle est suffisante. Le portage des fonctionnalités suit la
+validation du moteur et de l'éditeur wxWidgets sur les trois plateformes ; la
+suppression du C# intervient en dernier.
 
-### 1. Établir les tests de non-régression
-
-- Inventorier les comportements et formats à préserver, ainsi que les tests et
-  ressources déjà disponibles. Compléter les tests Google Test pour couvrir
-  les fonctions critiques du moteur, notamment transformations, physique,
-  chargement et sauvegarde de scènes et de ressources, et création de packs.
-- Établir des scènes représentatives et des références pour le rendu CPU ;
-  compléter les tests unitaires par des vérifications de rendu et de lancement
-  fiables lorsque les tests unitaires ne suffisent pas.
-- Rendre les tests reproductibles et exploitables par les scripts et la CI,
-  avec un code de sortie reflétant les échecs. Recenser explicitement les
-  tests ignorés et leurs raisons, notamment le support FBX sur macOS arm64.
-
-**Critère de passage :** une référence documentée et des tests suffisants pour
-détecter les régressions importantes sont disponibles avant de remplacer Gyp ;
-leurs limites et les comportements encore non vérifiés sont connus.
-
-### 2. Migrer le build vers CMake et valider les trois plateformes
+### 1. Migrer le build vers CMake et valider les trois plateformes
 
 - Cibler Windows x64, macOS arm64 et Linux x64. Définir les versions de
   systèmes et de compilateurs retenues, les prérequis et les procédures
@@ -140,6 +138,23 @@ l'exécutable et l'éditeur wxWidgets compilent et se lancent ; les tests et
 vérifications applicables sont exécutés et leurs résultats documentés. Les
 éventuelles limites de compatibilité sont identifiées, sans les confondre avec
 une validation complète.
+
+### 2. Renforcer les tests de non-régression
+
+- Inventorier les comportements et formats à préserver, ainsi que les tests et
+  ressources déjà disponibles. Compléter les tests Google Test pour couvrir
+  les fonctions critiques du moteur, notamment transformations, physique,
+  chargement et sauvegarde de scènes et de ressources, et création de packs.
+- Établir des scènes représentatives et des références pour le rendu CPU ;
+  compléter les tests unitaires par des vérifications de rendu et de lancement
+  fiables lorsque les tests unitaires ne suffisent pas.
+- Rendre les tests reproductibles et exploitables par les scripts et la CI,
+  avec un code de sortie reflétant les échecs. Recenser explicitement les
+  tests ignorés et leurs raisons, notamment le support FBX sur macOS arm64.
+
+**Critère de passage :** une référence documentée et des tests suffisants pour
+détecter les régressions importantes sont disponibles avant de remplacer Gyp ;
+leurs limites et les comportements encore non vérifiés sont connus.
 
 ### 3. Migrer les fonctionnalités C# vers wxWidgets
 

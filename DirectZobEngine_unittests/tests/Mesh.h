@@ -33,7 +33,7 @@ TEST(Mesh, Constructor_OBJ_CAMARO)
 
 TEST(Mesh, Constructor_FBX_11)
 {
-#if defined(MACOS) && !defined(ENABLE_FBX_SUPPORT)
+#if (defined(MACOS) || defined(DIRECTZOB_CMAKE_TESTS)) && !defined(ENABLE_FBX_SUPPORT)
 	GTEST_SKIP() << "FBX support is not enabled for this build";
 #else
 	ZobFilePath zfp = ZobFilePath("mesh3", MyUtils::GetResourcePath(), "11.fbx", true);

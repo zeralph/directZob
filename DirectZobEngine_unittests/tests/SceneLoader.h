@@ -5,7 +5,7 @@
 #include "Utils.h"
 
 #define NB_OBJECTS 60
-#if defined(MACOS) && !defined(ENABLE_FBX_SUPPORT)
+#if (defined(MACOS) || defined(DIRECTZOB_CMAKE_TESTS)) && !defined(ENABLE_FBX_SUPPORT)
 #define NB_ELEMENTS 34
 #else
 #define NB_ELEMENTS 38

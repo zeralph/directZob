@@ -5,6 +5,44 @@ Windows : [![Windows](https://dev.azure.com/zeralph/DirectZob/_apis/build/status
 
 ## Requirements
 
+### CMake build (in progress)
+
+CMake 3.18 or later and a C++17 compiler are required. The initial CMake
+configuration uses the native libraries in `dependencies/`; it has been built
+on macOS arm64, but Linux x86_64 and Windows x64 have not yet been validated.
+FBX support is disabled in this configuration. Gyp and its existing scripts
+remain available during the transition.
+
+On macOS, with wxWidgets 3.2 and Google Test 1.10 or later installed:
+
+```sh
+cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release \
+  -DDIRECTZOB_BUILD_TESTS=ON
+cmake --build build/cmake-release --parallel
+ctest --test-dir build/cmake-release --output-on-failure
+```
+
+If `wx-config` is not on `PATH`, add
+`-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config` to the configure command.
+For a nonstandard Google Test installation, use
+`-DCMAKE_PREFIX_PATH=/path/to/gtest`; the local installation described below
+can be selected with `-DCMAKE_PREFIX_PATH="$PWD/build/gtest"`.
+
+The editor is enabled by default; set `-DDIRECTZOB_BUILD_EDITOR=OFF` to build
+without wxWidgets. Tests are optional and default to off. From the repository
+root, the resulting applications can be launched with:
+
+```sh
+./build/cmake-release/DirectZobExe --scene ./resources/_carTest.dzs --width 960 --height 540
+./build/cmake-release/DirectZobEditor
+```
+
+CTest runs the tests from the repository root to locate their fixtures. The
+FBX test is skipped when FBX support is disabled. The editor may depend on
+the dynamic wxWidgets libraries from the installation used at build time.
+The CMake-built applications have been visually checked on one macOS arm64
+machine; equivalent checks are still needed on Linux and Windows.
+
 ### gyp build system
 
 To build the engine solution, you will need to have gyp installed on your machine.

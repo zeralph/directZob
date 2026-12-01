@@ -10,7 +10,7 @@ class MyUtils
 public :
 	static std::string GetResourcePath()
 	{
-#ifdef WINDOWS
+#if defined(WINDOWS) && !defined(DIRECTZOB_CMAKE_TESTS)
 		wchar_t wbuffer[MAX_PATH];
 		char buffer[MAX_PATH];
 		GetModuleFileName(NULL, wbuffer, MAX_PATH);
