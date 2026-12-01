@@ -254,9 +254,10 @@ outside the current validation scope. The editor pipelines build the editor and
 its engine dependencies without running tests. The former C# editor pipeline
 has been replaced by the Windows wxWidgets editor pipeline.
 
-The Linux and macOS editor pipeline definitions must be created in Azure DevOps
-and point to their respective YAML files. These pipeline changes still need
-validation on Azure.
+The [Linux editor](https://dev.azure.com/zeralph/DirectZob/_build?definitionId=9)
+and [macOS editor](https://dev.azure.com/zeralph/DirectZob/_build?definitionId=10)
+pipeline definitions point to their respective YAML files. Their builds still
+need validation on Azure.
 
 The macOS pipelines require a self-hosted Apple Silicon agent in an Azure
 DevOps pool named `directzob-macos-arm64`. Create and authorize this pool for
