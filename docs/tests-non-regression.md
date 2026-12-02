@@ -186,12 +186,12 @@ exposées et le partage d'un matériau. Ils vérifient aussi la création,
 l'initialisation et la destruction des douze types de composants présents
 dans les scènes, ainsi que le diagnostic d'un type inconnu. Un test
 complémentaire vérifie une propriété propre à chacun de ces types après
-initialisation ; il est validé sur macOS mais reste à exécuter sous Linux.
+initialisation sur macOS et Linux.
 Les cas de vecteur nul et de matrice singulière restent à définir avant tout
 test.
 
 La scène voiture a été vérifiée visuellement sur macOS après les corrections
-moteur. Le pipeline Linux du commit `dc5dc50` a exécuté 65 tests avec succès ;
+moteur. Le pipeline Linux du commit `a9964d0` a exécuté 66 tests avec succès ;
 le test FBX reste ignoré lorsque son SDK est absent.
 
 ### Mathématiques, objets et composants
@@ -203,7 +203,7 @@ le test FBX reste ignoré lorsque son SDK est absent.
 - [x] **Transformations** : compléter les tests de hiérarchie existants par
   position/rotation/échelle locales et monde, avec parent transformé et
   reparentage ; vérifier les valeurs selon la convention du moteur.
-- [ ] **Fabrique et cycle des composants** : créer les types effectivement
+- [x] **Fabrique et cycle des composants** : créer les types effectivement
   utilisés, vérifier leur association à l'objet, leur initialisation, leurs
   propriétés et leur destruction ; vérifier le diagnostic d'un type inconnu.
 - [x] **Variables exposées** : modifier puis sérialiser/recharger booléens,
