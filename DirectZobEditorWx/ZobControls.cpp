@@ -33,7 +33,7 @@ void ZobControl::UpdateFromEngine()
 ZobFloatCtrl::ZobFloatCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p) : ZobControl(w, b, p)
 {
 	wxBoxSizer* bs = new wxBoxSizer(wxHORIZONTAL);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	
 	float* f = (float*)w->ptr;
@@ -93,7 +93,7 @@ void ZobFloatCtrl::UpdateFromEngine()
 ZobVector3Ctrl::ZobVector3Ctrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p) : ZobControl(w, b, p)
 {
 	wxBoxSizer* bsv = new wxBoxSizer(wxVERTICAL);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	bsv->Add(t, 0, wxALL, 1);
 	wxBoxSizer* bsh = new wxBoxSizer(wxHORIZONTAL);
@@ -232,7 +232,7 @@ void ZobVector3Ctrl::OnInputZ(wxFocusEvent& event)
 ZobEnumCtrl::ZobEnumCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p) : ZobControl(w, b, p)
 {
 	wxBoxSizer* bs = new wxBoxSizer(wxHORIZONTAL);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	
 	float* f = (float*)w->ptr;
@@ -279,7 +279,7 @@ void ZobEnumCtrl::OnSelected(wxCommandEvent& event)
 ZobStringCtrl::ZobStringCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p) : ZobControl(w, b, p)
 {
 	wxBoxSizer* bs = new wxBoxSizer(wxHORIZONTAL);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	
 	std::string* s = (std::string*)w->ptr;
@@ -323,7 +323,7 @@ ZobBoolCtrl::ZobBoolCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* 
 	wxBoxSizer* bs = new wxBoxSizer(wxHORIZONTAL);
 	bool* bval = (bool*)w->ptr;
 	m_b = new wxCheckBox(p, wxID_ANY, _(""), wxDefaultPosition, Inspector::sCheckBoxSize, 0);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	bs->Add(m_b, 0, wxALL, 1);
 	bs->Add(t, 0, wxALL, 1);
@@ -371,7 +371,7 @@ ZobColorControl::ZobColorControl(const ZobVariablesExposer::wrapperData* w, wxBo
 	wxBoxSizer* bs = new wxBoxSizer(wxHORIZONTAL);
 	ZobColor* c = (ZobColor*)w->ptr;
 	m_c = new wxColourPickerCtrl(p, wxID_ANY, *wxWHITE, wxDefaultPosition, Inspector::sColorSize);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	bs->Add(m_c, 0, wxALL, 1);
 	bs->Add(t, 0, wxALL, 1);
@@ -430,7 +430,7 @@ ZobEntityControl::ZobEntityControl(const ZobVariablesExposer::wrapperData* w, wx
 	std::stringstream ss;
 	ss << *zid;
 	m_t->SetValue(ss.str());
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	bs->Add(m_t, 0, wxALL, 1);
 	bs->Add(t, 0, wxALL, 1);
 	b->Add(bs);
@@ -460,7 +460,7 @@ ZobPathControl::ZobPathControl(const ZobVariablesExposer::wrapperData* w, wxBoxS
 	std::string* c = (std::string*)w->ptr;
 	m_t = new wxTextCtrl(p, wxID_ANY, "", wxDefaultPosition, Inspector::sStringSize, wxTE_READONLY);
 	m_t->SetValue(*c);
-	wxStaticText* t = new wxStaticText(p, wxID_ANY, _(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
+	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	wxButton* btn = new wxButton(p, wxID_ANY, _("..."));
 	t->Wrap(-1);
 	bs->Add(m_t, 0, wxALL, 1);

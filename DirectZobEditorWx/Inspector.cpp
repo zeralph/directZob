@@ -113,7 +113,7 @@ void Inspector::Set(ZobObject* z)
 		if (ZobEntity::GetType(zc->GetIdValue()) != ZobEntity::type_editor || ZobEditorManager::sShowEditorObjects)
 		{
 			std::string compName = (*iter)->GetName();
-			wxStaticBoxSizer* newSizer = new wxStaticBoxSizer(new wxStaticBox(m_panel, wxID_ANY, _(compName.c_str())), wxVERTICAL);
+			wxStaticBoxSizer* newSizer = new wxStaticBoxSizer(new wxStaticBox(m_panel, wxID_ANY, wxGetTranslation(compName.c_str())), wxVERTICAL);
 			boxSizer->Add(newSizer, 0, wxALL, 1);
 			sizers.push_back(newSizer);
 			AddVars((*iter)->GetVariablesExposer(), &sizers);
@@ -211,7 +211,7 @@ void Inspector::AddVars(ZobVariablesExposer* vars, std::vector<wxStaticBoxSizer*
 			}
 			else if (w->type == ZobVariablesExposer::eWrapperType_startGroup)
 			{
-				wxStaticBoxSizer* newSizer = new wxStaticBoxSizer(new wxStaticBox(m_panel, wxID_ANY, _(w->name.c_str())), wxVERTICAL);
+				wxStaticBoxSizer* newSizer = new wxStaticBoxSizer(new wxStaticBox(m_panel, wxID_ANY, wxGetTranslation(w->name.c_str())), wxVERTICAL);
 				sizers->back()->Add(newSizer, 0, wxALL, 1);
 				sizers->push_back(newSizer);
 			}

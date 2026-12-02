@@ -38,7 +38,7 @@ MainWindowInterface::MainWindowInterface(DirectZob* dz, ZobEditorManager* dze) :
     int l = ZobComponentFactory::eComponentType::__eComponent_MAX__;
     for (int i = 0; i < l; i++)
     {
-        wxMenuItem* mi = new wxMenuItem(m_gizmosMenu, wxID_ANY, _(ZobComponentFactory::eComponentTypeStr[i]), wxEmptyString, wxITEM_CHECK);
+        wxMenuItem* mi = new wxMenuItem(m_gizmosMenu, wxID_ANY, wxGetTranslation(ZobComponentFactory::eComponentTypeStr[i]), wxEmptyString, wxITEM_CHECK);
         m_treeMenuAddComponent->Append(mi);
         m_treeMenuAddComponent->Bind(wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(MainWindowInterface::OnAddComponent), this, mi->GetId());
     }
