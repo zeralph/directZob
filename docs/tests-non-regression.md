@@ -16,10 +16,9 @@ La suite est assemblée dans
 constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
-commentés. Le 1er décembre 2026, sur le Mac arm64 testé, 42 tests passent et
-le test FBX est ignoré. L'utilisateur rapporte que la suite, y compris les
-derniers ajouts, passe sous Linux. La validation se concentre sur macOS et
-Linux ; Windows n'est pas validé dans ce travail.
+commentés. Sur le Mac arm64 testé et dans le build Azure Linux, 48 tests
+passent et le test FBX est ignoré. Le moteur compile aussi dans le build Azure
+Windows, qui n'exécute pas les tests.
 
 La configuration [CMake](../CMakeLists.txt) désactive actuellement FBX et
 enregistre un exécutable de tests dans CTest. Les commandes de build et de test
@@ -79,8 +78,8 @@ attente et le diagnostic sans caméra. Les tests ajoutés localement couvrent
 également la récupération après une ressource de scène manquante et les
 références d'objets internes et externes lors d'une duplication et après
 sauvegarde/relecture, ainsi que la pause et la reprise de la physique pendant
-des images moteur. Sur macOS, 48 tests passent et le test FBX reste ignoré ;
-leur validation Linux reste à effectuer. La scène voiture a été validée
+des images moteur. Sur macOS et dans Azure Linux, 48 tests passent et le test
+FBX reste ignoré. La scène voiture a été validée
 visuellement après les corrections de duplication et de pause.
 
 ### Scènes et objets
