@@ -17,6 +17,13 @@ friend class ZobCameraControllerOrbital;
 friend class ZobCameraControllerFPS;
 friend class ZobCameraControllerFollowCar;
 public:
+	struct OrbitalView
+	{
+		ZobVector3 center;
+		float rotationX;
+		float rotationY;
+		float distance;
+	};
 	enum eCameraType
 	{
 		eCamera_unset = 0,
@@ -66,6 +73,8 @@ public:
 	void					Move(float dx, float dz, float dy, bool moveTargetVector);
 	void					Zoom(float z);
 	void					Rotate(float x, float y, float z);
+	bool					CaptureOrbitalView(OrbitalView& view) const;
+	bool					RestoreOrbitalView(const OrbitalView& view);
 	void					SetActive(bool b) { m_active = b; }
 	DirectZobType::Ray		From2DToWorld(float x, float y) const;
 	DirectZobType::Ray		From2DToProj(float x, float y) const;

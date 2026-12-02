@@ -1,7 +1,9 @@
 #pragma once
 #include <wx/event.h>
+#include <memory>
 #include "../DirectZobEngine/DirectZob.h"
 #include "../DirectZobEngine/Managers/CameraManager.h"
+#include "../DirectZobEngine/SceneLoader.h"
 
 #define EDITOR_ROOT_NODE "Editor_root"
 #define EDITOR_GIZMOS_NODE "Editor_gizmos"
@@ -115,8 +117,8 @@ public:
 	void				Duplicate();
 	void				ZoomToSelected();
 	void				SaveAsAsset(std::string& p, std::string& f);
-	void				OnPlay();
-	void				OnStop();
+	bool				OnPlay();
+	bool				OnStop();
 
 private:
 
@@ -164,5 +166,8 @@ private:
 	const ZobMaterial*	m_cameraMaterial;
 	bool				m_init;
 	std::string 		m_logTmpData;
-	std::map<zobId, TiXmlElement> m_playPauseSave;
+	std::unique_ptr<SceneLoader::SceneSnapshot> m_playSnapshot;
+	zobId				m_playSelection = 0;
+	Camera::OrbitalView m_playEditorView{};
+	float				m_playEditorFov = 0.0f;
 };

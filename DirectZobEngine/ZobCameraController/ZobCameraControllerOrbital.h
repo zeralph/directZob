@@ -16,6 +16,8 @@ public:
     void        Move(float x, float y, float z) override;
     void        SetTarget(const ZobVector3* t) override;
     void        Zoom(float f) override;
+    Camera::OrbitalView CaptureView() const;
+    void        RestoreView(const Camera::OrbitalView& view);
 private:
 
     ZobVector3  m_centerOfRotation;

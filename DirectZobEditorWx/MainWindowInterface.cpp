@@ -74,6 +74,7 @@ void MainWindowInterface::MyThread()
     {
         if (!m_renderedAFrame)
         {
+            std::lock_guard<std::mutex> lock(m_engineMutex);
             m_editor->UpdateEngine();
             RenderAFrame();
             m_editor->PostUpdate();
@@ -219,7 +220,9 @@ void MainWindowInterface::OnNewScene()
 
 void MainWindowInterface::OnPlay(wxCommandEvent& event)
 {
-    m_editor->OnPlay();
+    std::lock_guard<std::mutex> lock(m_engineMutex);
+    if (!m_editor->OnPlay())
+        return;
     m_Pause->SetValue(0);
     m_Stop->SetValue(0);
     m_Play->SetValue(1);
@@ -229,6 +232,7 @@ void MainWindowInterface::OnPlay(wxCommandEvent& event)
 
 void MainWindowInterface::OnPause(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_Pause->SetValue(1);
     m_Stop->SetValue(0);
     m_Play->SetValue(0);
@@ -242,11 +246,13 @@ void MainWindowInterface::OnInspectorUpdate(wxCommandEvent& event)
 
 void MainWindowInterface::OnStop(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_Pause->SetValue(0);
     m_Stop->SetValue(1);
     m_Play->SetValue(0);
     m_directZob->StopPhysic(1);
-    m_editor->OnStop();
+    if (!m_editor->OnStop())
+        DirectZob::LogError("Cannot restore the scene after simulation");
     //m_directZob->GetZobObjectManager()->Init(NULL);
 }
 
@@ -281,7 +287,7 @@ void MainWindowInterface::RefreshCamerasList()
     for (iter = cameras->begin(); iter != cameras->end(); iter++)
     {
         m_singleton->m_cameraSelector->Append((*iter)->GetName());
-        if ((*iter)->GetName() == "EditorCamera")
+        if (*iter == curCam)
         {
             j = i;
         }

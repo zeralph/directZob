@@ -195,6 +195,10 @@ void DirectZob::StartPhysic()
 
 void DirectZob::StopPhysic(bool reset)
 { 
+	if (m_physicStarted && !reset)
+	{
+		m_zobObjectManager->GetRootObject()->UpdatePhysic(0.0f);
+	}
 	m_physicStarted = false; 
 	if (reset)
 	{

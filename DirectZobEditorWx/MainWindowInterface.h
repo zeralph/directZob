@@ -4,6 +4,7 @@
 #include <wx/timer.h>
 #include <wx/graphics.h>
 #include <wx/fileconf.h>
+#include <mutex>
 #include "MainWindow.h"
 #include "../DirectZobEngine/Events.h"
 
@@ -117,6 +118,7 @@ private:
     wxBitmap                    m_bitmapBuffer;
     wxFileConfig                m_config;
     wxTimer                     m_timer;
+    std::mutex                  m_engineMutex;
     bool                        m_run;
     volatile bool               m_renderedAFrame;
 };

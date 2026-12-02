@@ -9,6 +9,7 @@
 #include "../Components/GraphicComponents/ZobComponentSkybox.h"
 #include "../Misc/ZobXmlHelper.h"
 #include "../../dependencies/optick/include/optick.h"
+#include <memory>
 
 static int sObjectNumber = 0;
 ZobObject::ZobObject(ZobType t, ZobSubType s, const std::string& name, ZobObject* parent /*= NULL*/)
@@ -629,10 +630,10 @@ void ZobObject::SaveRecusrive(TiXmlNode* node, ZobObject* z)
 	{
 		return;
 	}
-	TiXmlNode* newNode = z->SaveUnderNode(node);
+	std::unique_ptr<TiXmlNode> newNode(z->SaveUnderNode(node));
 	for (int i = 0; i < z->GetNbChildren(); i++)
 	{
-		SaveRecusrive(newNode, z->GetChild(i));
+		SaveRecusrive(newNode.get(), z->GetChild(i));
 	}
 	node->InsertEndChild(*newNode);
 }
@@ -897,7 +898,8 @@ ZobObject* ZobObject::Duplicate()
 	TiXmlDocument doc(XML_ELEMENT_SCENE);
 	SaveRecusrive(&doc, this);
 	ZobObject* z = SceneLoader::LoadAsset(this->GetParent(), (TiXmlElement*)doc.FirstChild());
-	z->SetName(z->GetName() + "_duplicate");
+	if (z)
+		z->SetName(z->GetName() + "_duplicate");
 	return z;
 }
 

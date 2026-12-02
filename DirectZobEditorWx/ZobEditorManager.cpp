@@ -44,41 +44,70 @@ void ZobEditorManager::UpdateInterface()
 	}
 }
 
-void ZobEditorManager::OnPlay()
+bool ZobEditorManager::OnPlay()
 {
-	if (m_playPauseSave.size() == 0)
+	if (m_playSnapshot)
+		return true;
+	std::string name = "EditorCamera";
+	auto* camera = DirectZob::GetInstance()->GetCameraManager()->GetCamera(name);
+	if (!camera || !camera->CaptureOrbitalView(m_playEditorView))
 	{
-		std::vector<ZobEntity*> entities = ZobEntity::GetAllEntities();
-		std::vector<ZobEntity*>::iterator iter;
-		for (iter = entities.begin(); iter != entities.end(); iter++)
-		{
-			zobId id = (*iter)->GetIdValue();
-			TiXmlElement node("save");
-			(*iter)->GetVariablesExposer()->SaveUnderNode(&node);
-			m_playPauseSave.insert(std::pair<zobId, TiXmlElement>(id, node));
-		}
+		DirectZob::LogError("Cannot capture the editor camera view");
+		return false;
 	}
+	auto snapshot = std::make_unique<SceneLoader::SceneSnapshot>();
+	if (!SceneLoader::CaptureSnapshot(*snapshot))
+		return false;
+	m_playEditorFov = camera->GetFov();
+	m_playSelection = m_selectedObject ? m_selectedObject->GetIdValue() : 0;
+	m_playSnapshot = std::move(snapshot);
+	return true;
 }
 
-void ZobEditorManager::OnStop()
+bool ZobEditorManager::OnStop()
 {
-	std::vector<ZobObject*> objects = ZobEntity::GetEntities<ZobObject>();
-	std::vector<ZobEntity*> entities = ZobEntity::GetAllEntities();
-	std::vector<ZobEntity*>::iterator iter;	
-	for (iter = entities.begin(); iter != entities.end(); iter++)
+	if (!m_playSnapshot)
+		return true;
+	MainWindowInterface::OnNewScene();
+	m_init = false;
+	m_currentSelectedGizmo = nullptr;
+	m_selectedObject = nullptr;
+	m_modificatorData.Reset();
+	const bool restored = SceneLoader::RestoreSnapshot(*m_playSnapshot);
+	MainWindowInterface::OnSceneLoaded();
+	std::string name = "EditorCamera";
+	auto* cameras = DirectZob::GetInstance()->GetCameraManager();
+	auto* editorCamera = cameras->GetCamera(name);
+	if (!editorCamera || !editorCamera->RestoreOrbitalView(m_playEditorView))
 	{
-		zobId id = (*iter)->GetIdValue();
-		std::map<zobId, TiXmlElement>::iterator saved = m_playPauseSave.find(id);
-		if (saved != m_playPauseSave.end())
-		{
-			(*iter)->GetVariablesExposer()->ReadNode(&saved->second);
-		}
-		else
-		{
-			//DirectZob::GetInstance()->GetZobObjectManager()->RemoveZobObject()
-		}
+		DirectZob::LogError("Cannot restore the editor camera view");
+		return false;
 	}
-	m_playPauseSave.clear();
+	editorCamera->SetFov(m_playEditorFov);
+	Camera* active = m_playSnapshot->activeCamera
+		? ZobEntity::GetEntity<Camera>(m_playSnapshot->activeCamera) : editorCamera;
+	if (!active)
+	{
+		DirectZob::LogError("Cannot restore the active camera");
+		return false;
+	}
+	cameras->SetNextCamera(active->GetName());
+	cameras->UpdateAfter();
+	MainWindowInterface::RefreshCamerasList();
+	if (m_playSelection)
+	{
+		auto* selected = ZobEntity::GetEntity<ZobObject>(m_playSelection);
+		if (!selected || !SetSelectedObject(selected))
+		{
+			DirectZob::LogError("Cannot restore the selected object");
+			return false;
+		}
+		MainWindowInterface::UpdateTreeView();
+	}
+	if (!restored)
+		return false;
+	m_playSnapshot.reset();
+	return true;
 }
 
 void ZobEditorManager::AddComponent(std::string& name)
@@ -91,6 +120,7 @@ void ZobEditorManager::AddComponent(std::string& name)
 
 void ZobEditorManager::Unload()
 {
+	m_playSnapshot.reset();
 	m_init = false;
 	m_currentSelectedGizmo = NULL;
 	m_selectedObject = NULL;
@@ -612,6 +642,7 @@ void ZobEditorManager::OnNewScene()
 	c->SetTarget(&v);
 	c->SetName(name);
 	DirectZob::GetInstance()->GetCameraManager()->SetNextCamera(name);
+	DirectZob::GetInstance()->GetCameraManager()->UpdateAfter();
 	MainWindowInterface::RefreshCamerasList();
 	m_gizmosNode = new ZobObject(ZobEntity::type_editor, ZobEntity::subtype_zobOject, EDITOR_GIZMOS_NODE, m_editorRootNode);
 

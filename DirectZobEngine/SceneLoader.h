@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <map>
 #include "Managers/ZobObjectManager.h"
 #include "ZobObjects/ZobObject.h"
 #include "Managers/MaterialManager.h"
@@ -14,6 +15,12 @@
 class SceneLoader
 {
 public:
+	struct SceneSnapshot
+	{
+		TiXmlDocument document;
+		std::map<zobId, bool> visibility;
+		zobId activeCamera = 0;
+	};
 	
 	static void							LoadPack(std::string& path, std::string& file);
 	static void							SetWorkSpace(std::string path) { m_path = path; }
@@ -31,11 +38,14 @@ public:
 	static const bool					LoadFromArchive() { return m_loadFromArchive; }
 	static ZobObject*					LoadAsset(ZobObject* parent, const std::string& path, const std::string& file);
 	static ZobObject*					LoadAsset(ZobObject* parent, TiXmlElement* node);
+	static bool							CaptureSnapshot(SceneSnapshot& snapshot);
+	static bool							RestoreSnapshot(SceneSnapshot& snapshot);
 private:
 	static void							ResetEngine();
 	static bool							LoadSceneInternalFromArchive();
 	static bool							LoadSceneInternalFromFiles();
-	static void							ParseXml(TiXmlDocument* doc);
+	static void							ParseXml(TiXmlDocument* doc, bool notify = true);
+	static bool							BuildSceneDocument(TiXmlDocument& doc);
 	//static void							LoadMesh(TiXmlElement* node);
 	static ZobObject*					LoadZobObject(TiXmlElement* node, ZobObject* parent, bool bRegenerateGuid);
 	static bool							SaveZobObjectRecusrive(TiXmlNode* node, ZobObject* z);

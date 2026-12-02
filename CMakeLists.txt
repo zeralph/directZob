@@ -253,6 +253,9 @@ if(DIRECTZOB_BUILD_EDITOR)
         DirectZobEditorWx/Dialogs.cpp
         DirectZobEditorWx/DialogsInterface.cpp
     )
+    if(WIN32)
+        set_target_properties(DirectZobEditor PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
     target_link_libraries(DirectZobEditor PRIVATE DirectZobEngine ${wxWidgets_LIBRARIES})
     directzob_copy_runtime(DirectZobEditor)
 endif()

@@ -52,7 +52,7 @@ l'exécution parallèle n'est pas validée.
 
 ### Avancement
 
-Les 27 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
+Les 33 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
 vérifient notamment scènes et assets, hiérarchie, duplication, colliders,
 caméras, chemins, OBJ/MTL/textures, packs et erreurs de chargement. Les
 [fixtures](../DirectZobEngine_unittests/fixtures/p0/) sont copiées dans des
@@ -60,12 +60,13 @@ répertoires temporaires pour les tests qui écrivent. Les archives de test
 contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
 une copie de [`camera.png`](../resources/camera.png) comme texture.
 
-La couverture reste partielle : notamment références internes/externes après
-duplication, pause et restauration réelles dans l'éditeur et cas limites des
-chemins. Les cases restent ouvertes tant
-que leurs scénarios complets et leur exécution sur macOS et Linux ne sont pas
-validés. Le test de restauration actuel exerce la sauvegarde des
-transformations du moteur, pas le workflow Play/Pause/Stop de wxWidgets.
+La couverture reste partielle, notamment pour les cas limites des chemins et
+les références de composants. Les cases restent ouvertes tant que leurs
+scénarios complets et leur exécution sur macOS et Linux ne sont pas validés.
+Le workflow Play/Pause/Stop wxWidgets utilise un instantané mémoire ; ses
+opérations de capture et restauration sont testées au niveau moteur, et
+l'utilisateur a validé le workflow visuellement sur macOS. Il reste à le
+vérifier sous Linux et à automatiser le parcours de l'interface.
 Un test supplémentaire vérifie que la régénération des identifiants conserve
 le type et le sous-type des objets, caméras et lumières.
 Le test OBJ vérifie les sommets, normales, UV, matériau, pixel de texture et
@@ -74,7 +75,13 @@ identifiants du sous-arbre. Les tests de scènes vérifient également le chemin
 et une propriété du mesh après relecture, les colliders et les ressources lors
 des transitions et de la création d'une scène vide. Les tests de caméras
 couvrent le remplacement automatique de la caméra supprimée, les sélections en
-attente et le diagnostic sans caméra.
+attente et le diagnostic sans caméra. Les tests ajoutés localement couvrent
+également la récupération après une ressource de scène manquante et les
+références d'objets internes et externes lors d'une duplication et après
+sauvegarde/relecture, ainsi que la pause et la reprise de la physique pendant
+des images moteur. Sur macOS, 48 tests passent et le test FBX reste ignoré ;
+leur validation Linux reste à effectuer. La scène voiture a été validée
+visuellement après les corrections de duplication et de pause.
 
 ### Scènes et objets
 
@@ -97,8 +104,9 @@ attente et le diagnostic sans caméra.
   le contrat retenu. Définir et tester le refus des cycles et de l'auto-parentage.
 - [ ] **Identifiants et duplication** : dupliquer un objet avec enfants et
   composants ; vérifier l'unicité des identifiants, les propriétés copiées et
-  les références internes/externes selon la sémantique choisie. Vérifier la
-  persistance des identifiants et références après sauvegarde/relecture.
+  les références internes vers les copies et externes vers les objets
+  d'origine. Vérifier la persistance des identifiants et références après
+  sauvegarde/relecture.
 
 ### Physique et caméras
 
@@ -115,9 +123,10 @@ attente et le diagnostic sans caméra.
   suppression de la caméra active, la caméra en attente est choisie si elle
   existe, sinon une caméra restante est activée automatiquement.
 - [ ] **Play/Pause/Stop éditeur** : depuis un état connu, lancer, modifier par
-  simulation, suspendre, reprendre puis arrêter ; vérifier la restauration des
-  transformations et propriétés. Définir et tester le sort des objets créés ou
-  supprimés pendant la simulation avant de considérer ce contrat comme acquis.
+  simulation, suspendre, reprendre puis arrêter ; vérifier la restauration de
+  la scène d'avant Play, y compris les transformations, propriétés et objets
+  créés ou supprimés pendant la simulation. La restauration par instantané est
+  implémentée ; le parcours reste à valider sous Linux et à automatiser.
 
 ### Fichiers et meshes
 

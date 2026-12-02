@@ -54,6 +54,20 @@ void ZobCameraControllerOrbital::SetTarget(const ZobVector3* t)
 	m_centerOfRotation = t;
 }
 
+Camera::OrbitalView ZobCameraControllerOrbital::CaptureView() const
+{
+	return { m_centerOfRotation, m_rotationX, m_rotationY, m_dist };
+}
+
+void ZobCameraControllerOrbital::RestoreView(const Camera::OrbitalView& view)
+{
+	m_centerOfRotation = view.center;
+	m_rotationX = view.rotationX;
+	m_rotationY = view.rotationY;
+	m_dist = view.distance;
+	m_moveX = m_moveY = m_moveZ = 0.0f;
+}
+
 void ZobCameraControllerOrbital::PreUpdate(float dt, bool isPlaying)
 {
 	if (m_zobObject->m_active)

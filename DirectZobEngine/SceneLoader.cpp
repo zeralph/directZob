@@ -7,9 +7,192 @@
 #include "Misc/ZobXmlHelper.h"
 #include "../../dependencies/physfs/include/physfs.h"
 #include <limits>
+#include <iomanip>
+#include <map>
+#include <locale>
+#include <memory>
+#include <set>
+#include <sstream>
 
 namespace
 {
+using AssetIds = std::map<zobId, zobId>;
+
+void PreserveSnapshotPrecision(TiXmlElement* node, ZobVariablesExposer* exposer)
+{
+	for (const auto& wrapped : *exposer->GetWrappedVariables())
+	{
+		if (!wrapped.bSave || !wrapped.ptr)
+			continue;
+		std::ostringstream value;
+		value.imbue(std::locale::classic());
+		value << std::setprecision(std::numeric_limits<float>::max_digits10);
+		switch (wrapped.type)
+		{
+		case ZobVariablesExposer::eWrapperType_float:
+			value << *static_cast<const float*>(wrapped.ptr);
+			break;
+		case ZobVariablesExposer::eWrapperType_ZobVector3:
+		{
+			const auto& v = *static_cast<const ZobVector3*>(wrapped.ptr);
+			value << v.x << ';' << v.y << ';' << v.z << ';' << v.w;
+			break;
+		}
+		default:
+			continue;
+		}
+		for (auto* variable = node->FirstChildElement("Var"); variable;
+			variable = variable->NextSiblingElement("Var"))
+		{
+			const char* name = variable->Attribute("Name");
+			if (name && wrapped.name == name)
+			{
+				variable->SetAttribute("value", value.str().c_str());
+				break;
+			}
+		}
+	}
+}
+
+bool CaptureSnapshotEntities(TiXmlElement* object, SceneLoader::SceneSnapshot& snapshot)
+{
+	std::string id = object->Attribute(XML_ATTR_GUID) ? object->Attribute(XML_ATTR_GUID) : "";
+	auto* entity = ZobEntity::GetEntity<ZobObject>(ZobEntity::ZobIdFromString(id));
+	if (!entity)
+	{
+		DirectZob::LogError("Cannot capture scene object %s", id.c_str());
+		return false;
+	}
+	snapshot.visibility[entity->GetIdValue()] = entity->IsVisible();
+	PreserveSnapshotPrecision(object, entity->GetVariablesExposer());
+	if (auto* components = object->FirstChildElement("Components"))
+	{
+		for (auto* node = components->FirstChildElement("Component"); node;
+			node = node->NextSiblingElement("Component"))
+		{
+			std::string componentId = node->Attribute(XML_ATTR_GUID) ? node->Attribute(XML_ATTR_GUID) : "";
+			auto* component = ZobEntity::GetEntity<ZobComponent>(ZobEntity::ZobIdFromString(componentId));
+			if (!component)
+			{
+				DirectZob::LogError("Cannot capture scene component %s", componentId.c_str());
+				return false;
+			}
+			PreserveSnapshotPrecision(node, component->GetVariablesExposer());
+		}
+	}
+	for (auto* child = object->FirstChildElement(XML_ELEMENT_ZOBOBJECT); child;
+		child = child->NextSiblingElement(XML_ELEMENT_ZOBOBJECT))
+	{
+		if (!CaptureSnapshotEntities(child, snapshot))
+			return false;
+	}
+	return true;
+}
+
+bool CollectAssetEntities(TiXmlElement* object, std::vector<TiXmlElement*>& entities)
+{
+	if (object->Attribute(XML_ATTR_FILE))
+		return true;
+	if (!object->Attribute(XML_ATTR_GUID))
+	{
+		DirectZob::LogError("Cannot load asset object without a GUID");
+		return false;
+	}
+	entities.push_back(object);
+	if (auto* components = object->FirstChildElement("Components"))
+	{
+		for (auto* component = components->FirstChildElement("Component"); component;
+			component = component->NextSiblingElement("Component"))
+		{
+			if (component->Attribute(XML_ATTR_GUID))
+				entities.push_back(component);
+		}
+	}
+	for (auto* child = object->FirstChildElement(XML_ELEMENT_ZOBOBJECT); child;
+		child = child->NextSiblingElement(XML_ELEMENT_ZOBOBJECT))
+	{
+		if (!CollectAssetEntities(child, entities))
+			return false;
+	}
+	return true;
+}
+
+bool PrepareAssetIds(const std::vector<TiXmlElement*>& entities, AssetIds& ids)
+{
+	std::set<zobId> unavailable;
+	for (auto* entity : entities)
+	{
+		std::string value = entity->Attribute(XML_ATTR_GUID);
+		const zobId id = ZobEntity::ZobIdFromString(value);
+		if (!unavailable.insert(id).second)
+		{
+			DirectZob::LogError("Duplicate GUID %s in asset", value.c_str());
+			return false;
+		}
+	}
+	for (auto* entity : entities)
+	{
+		std::string value = entity->Attribute(XML_ATTR_GUID);
+		const zobId oldId = ZobEntity::ZobIdFromString(value);
+		zobId newId = 0;
+		for (int attempt = 0; attempt < 100; ++attempt)
+		{
+			const zobId candidate = ZobEntity::Regenerate(oldId);
+			if (!unavailable.count(candidate) && !ZobEntity::GetEntity<ZobEntity>(candidate))
+			{
+				newId = candidate;
+				break;
+			}
+		}
+		if (!newId)
+		{
+			DirectZob::LogError("Cannot allocate a unique GUID for asset entity %s", value.c_str());
+			return false;
+		}
+		unavailable.insert(newId);
+		ids.emplace(oldId, newId);
+		entity->SetAttribute(XML_ATTR_GUID, std::to_string(newId).c_str());
+	}
+	return true;
+}
+
+void ResolveAssetReferences(const std::vector<TiXmlElement*>& entities, const AssetIds& ids)
+{
+	for (auto* node : entities)
+	{
+		std::string value = node->Attribute(XML_ATTR_GUID);
+		auto* entity = ZobEntity::GetEntity<ZobEntity>(ZobEntity::ZobIdFromString(value));
+		if (!entity)
+		{
+			DirectZob::LogError("Cannot resolve asset entity %s", value.c_str());
+			continue;
+		}
+		auto* exposer = entity->GetVariablesExposer();
+		for (auto* variable = node->FirstChildElement("Var"); variable;
+			variable = variable->NextSiblingElement("Var"))
+		{
+			const char* name = variable->Attribute("Name");
+			const char* reference = variable->Attribute("value");
+			if (!name || !reference)
+				continue;
+			for (const auto& wrapped : *exposer->GetWrappedVariables())
+			{
+				if (wrapped.type != ZobVariablesExposer::eWrapperType_zobEntity || wrapped.name != name)
+					continue;
+				std::string oldValue(reference);
+				const auto replacement = ids.find(ZobEntity::ZobIdFromString(oldValue));
+				TiXmlElement referenceNode("References");
+				TiXmlElement copy(*variable);
+				if (replacement != ids.end())
+					copy.SetAttribute("value", std::to_string(replacement->second).c_str());
+				referenceNode.InsertEndChild(copy);
+				exposer->ReadNode(&referenceNode);
+				break;
+			}
+		}
+	}
+}
+
 bool ReadArchiveFile(const std::string& name, std::string& contents)
 {
 	PHYSFS_File* file = PHYSFS_openRead(name.c_str());
@@ -382,7 +565,15 @@ ZobObject* SceneLoader::LoadAsset(ZobObject* parent, TiXmlElement* node)
 {
 	if(node != NULL)
 	{
-		ZobObject* z = LoadZobObject(node, parent, true);
+		TiXmlElement copy(*node);
+		std::vector<TiXmlElement*> entities;
+		AssetIds ids;
+		if (!CollectAssetEntities(&copy, entities) || !PrepareAssetIds(entities, ids))
+			return nullptr;
+		ZobObject* z = LoadZobObject(&copy, parent, false);
+		if (!z)
+			return nullptr;
+		ResolveAssetReferences(entities, ids);
 		if (DirectZob::GetInstance()->IsPhysicPlaying())
 		{
 			z->Start();
@@ -401,7 +592,7 @@ const std::string& SceneLoader::GetResourcePath()
 	return m_path; 
 }
 
-void SceneLoader::ParseXml(TiXmlDocument* doc)
+void SceneLoader::ParseXml(TiXmlDocument* doc, bool notify)
 {
 	int nbEntities = 0;
 	int nbObjects = 0;
@@ -458,7 +649,8 @@ void SceneLoader::ParseXml(TiXmlDocument* doc)
 	DirectZob::GetInstance()->GetEngine()->Start(m_onSceneLoading);
 	DirectZob::GetInstance()->GetHudManager()->Start();
 	DirectZob::RemoveIndent();
-	DirectZob::GetInstance()->OnSceneLoaded();
+	if (notify)
+		DirectZob::GetInstance()->OnSceneLoaded();
 	DirectZob::LogInfo("Scene loaded");
 }
 
@@ -483,31 +675,13 @@ void SceneLoader::SaveScene(std::string &path, std::string &file)
 		return;
 	}
 
-	MeshManager* meshManager = DirectZob::GetInstance()->GetMeshManager();
-	ZobObjectManager* zobObjectManager = DirectZob::GetInstance()->GetZobObjectManager();
 	std::string fullPath;
 	m_file = file;
 	m_path = path;
 	ZobFilePath::NormalizePath(m_path);
 	fullPath = path + file;
 	TiXmlDocument doc(XML_ELEMENT_SCENE);
-	TiXmlDeclaration* decl = new TiXmlDeclaration("1.0", "", "");
-	doc.LinkEndChild(decl);
-	TiXmlElement * root = new TiXmlElement(XML_ELEMENT_SCENE);
-	root->SetAttribute(XML_NUMBER_OF_ENTITIES, ZobEntity::GetAllEntities().size());
-	root->SetAttribute(XML_NUMBER_OF_OBJECTS, ZobEntity::GetEntities<ZobObject>().size());
-	doc.LinkEndChild(root);
-	TiXmlElement globals = TiXmlElement(XML_ELEMENT_GLOBALS);
-	DirectZob::GetInstance()->GetLightManager()->SaveUnderNode(&globals);
-	DirectZob::GetInstance()->GetEngine()->SaveUnderNode(&globals);
-	root->InsertEndChild(globals);	
-	ZobObject* rootObj = zobObjectManager->GetRootObject();
-	bool bok = true;
-	for (int i = 0; i < rootObj->GetNbChildren(); i++)
-	{
-		bok &= SaveZobObjectRecusrive(root, rootObj->GetChild(i));
-	}
-	if (!bok)
+	if (!BuildSceneDocument(doc))
 	{
 		DirectZob::LogError("Error saving objects in scene : ", doc.ErrorDesc());
 	}
@@ -522,13 +696,107 @@ void SceneLoader::SaveScene(std::string &path, std::string &file)
 	//delete root;
 }
 
+bool SceneLoader::BuildSceneDocument(TiXmlDocument& doc)
+{
+	doc.Clear();
+	doc.LinkEndChild(new TiXmlDeclaration("1.0", "", ""));
+	auto* root = new TiXmlElement(XML_ELEMENT_SCENE);
+	root->SetAttribute(XML_NUMBER_OF_ENTITIES, ZobEntity::GetAllEntities().size());
+	root->SetAttribute(XML_NUMBER_OF_OBJECTS, ZobEntity::GetEntities<ZobObject>().size());
+	doc.LinkEndChild(root);
+	TiXmlElement globals(XML_ELEMENT_GLOBALS);
+	DirectZob::GetInstance()->GetLightManager()->SaveUnderNode(&globals);
+	DirectZob::GetInstance()->GetEngine()->SaveUnderNode(&globals);
+	root->InsertEndChild(globals);
+	auto* rootObject = DirectZob::GetInstance()->GetZobObjectManager()->GetRootObject();
+	for (int i = 0; i < rootObject->GetNbChildren(); ++i)
+	{
+		if (!SaveZobObjectRecusrive(root, rootObject->GetChild(i)))
+			return false;
+	}
+	return true;
+}
+
+bool SceneLoader::CaptureSnapshot(SceneSnapshot& snapshot)
+{
+	auto* engine = DirectZob::GetInstance();
+	if (engine->IsPhysicPlaying())
+	{
+		DirectZob::LogError("Cannot capture a scene snapshot while physics is running");
+		return false;
+	}
+	engine->GetZobObjectManager()->GetRootObject()->UpdatePhysic(0.0f);
+	snapshot.visibility.clear();
+	snapshot.activeCamera = 0;
+	if (!BuildSceneDocument(snapshot.document))
+	{
+		DirectZob::LogError("Cannot capture scene snapshot");
+		return false;
+	}
+	auto* scene = snapshot.document.FirstChildElement(XML_ELEMENT_SCENE);
+	auto* globals = scene->FirstChildElement(XML_ELEMENT_GLOBALS);
+	PreserveSnapshotPrecision(globals, engine->GetLightManager()->GetVariablesExposer());
+	PreserveSnapshotPrecision(globals, engine->GetEngine()->GetVariablesExposer());
+	for (auto* object = scene->FirstChildElement(XML_ELEMENT_ZOBOBJECT); object;
+		object = object->NextSiblingElement(XML_ELEMENT_ZOBOBJECT))
+	{
+		if (!CaptureSnapshotEntities(object, snapshot))
+			return false;
+	}
+	auto* camera = engine->GetCameraManager()->GetCurrentCamera();
+	if (camera && !camera->IsEditorObject())
+		snapshot.activeCamera = camera->GetIdValue();
+	return true;
+}
+
+bool SceneLoader::RestoreSnapshot(SceneSnapshot& snapshot)
+{
+	if (!ValidateScene(snapshot.document, "snapshot"))
+		return false;
+	auto* engine = DirectZob::GetInstance();
+	if (engine->IsPhysicPlaying())
+	{
+		DirectZob::LogError("Cannot restore a scene snapshot while physics is running");
+		return false;
+	}
+	const auto previousCallback = m_onSceneLoading;
+	m_onSceneLoading = nullptr;
+	DirectZob::AddIndent();
+	ResetEngine();
+	m_nbZobObjectLoaded = 0;
+	ParseXml(&snapshot.document, false);
+	m_onSceneLoading = previousCallback;
+	for (const auto& entry : snapshot.visibility)
+	{
+		auto* object = ZobEntity::GetEntity<ZobObject>(entry.first);
+		if (!object)
+		{
+			DirectZob::LogError("Cannot restore scene object %llu", entry.first);
+			return false;
+		}
+		object->SetVisible(entry.second, false);
+	}
+	if (snapshot.activeCamera)
+	{
+		auto* camera = ZobEntity::GetEntity<Camera>(snapshot.activeCamera);
+		if (!camera)
+		{
+			DirectZob::LogError("Cannot restore active scene camera %llu", snapshot.activeCamera);
+			return false;
+		}
+		engine->GetCameraManager()->SetNextCamera(camera->GetName());
+		engine->GetCameraManager()->UpdateAfter();
+	}
+	return true;
+}
+
 bool SceneLoader::SaveZobObjectRecusrive(TiXmlNode* node, ZobObject* z)
 {
 	if (ZobEntity::GetType(z->GetIdValue()) == ZobEntity::type_editor)
 	{
 		return true;
 	}
-	TiXmlNode* newNode = z->SaveUnderNode(node);
+	std::unique_ptr<TiXmlNode> newNode(z->SaveUnderNode(node));
 	if (!newNode)
 	{
 		DirectZob::LogError("Error saving Object : ", z->GetName().c_str());
@@ -539,7 +807,7 @@ bool SceneLoader::SaveZobObjectRecusrive(TiXmlNode* node, ZobObject* z)
 		bool bok = true;
 		for (int i = 0; i < z->GetNbChildren(); i++)
 		{
-			bok &= SaveZobObjectRecusrive(newNode, z->GetChild(i));
+			bok &= SaveZobObjectRecusrive(newNode.get(), z->GetChild(i));
 		}
 		return bok && (node->InsertEndChild(*newNode) != NULL);
 	}

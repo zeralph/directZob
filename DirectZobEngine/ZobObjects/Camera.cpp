@@ -163,6 +163,26 @@ void Camera::Zoom(float z)
 	m_zobCameraController->Zoom(z);
 }
 
+bool Camera::CaptureOrbitalView(OrbitalView& view) const
+{
+	auto* controller = dynamic_cast<const ZobCameraControllerOrbital*>(m_zobCameraController);
+	if (!controller)
+		return false;
+	view = controller->CaptureView();
+	return true;
+}
+
+bool Camera::RestoreOrbitalView(const OrbitalView& view)
+{
+	auto* controller = dynamic_cast<ZobCameraControllerOrbital*>(m_zobCameraController);
+	if (!controller)
+		return false;
+	controller->RestoreView(view);
+	ZobVector3 center = view.center;
+	RotateOrbital(&center, view.rotationX, view.rotationY, view.distance);
+	return true;
+}
+
 void Camera::RotateOrbital(ZobVector3 *center, float x, float y, float dist)
 {
 	float ax = x * M_PI / 180.0;
