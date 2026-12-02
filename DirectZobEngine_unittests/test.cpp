@@ -11,7 +11,7 @@
 int main(int argc, char** argv)
 {
     DirectZob* d = new DirectZob();
-    d->Init(NULL, 0, 0, false);
+    d->Init(NULL, 64, 64, false);
     DirectZob::SetLogLevel(DirectZob::eDirectZobLogLevel_error);
     ::testing::InitGoogleTest(&argc, argv);
     int result = RUN_ALL_TESTS();
