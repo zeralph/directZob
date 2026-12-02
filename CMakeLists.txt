@@ -252,8 +252,7 @@ directzob_copy_runtime(DirectZobExe)
 if(DIRECTZOB_BUILD_EDITOR)
     find_package(wxWidgets 3.2 REQUIRED COMPONENTS core base xrc richtext html xml)
     include(${wxWidgets_USE_FILE})
-    add_executable(DirectZobEditor
-        DirectZobEditorWx/directZobEditor.cpp
+    set(directzob_editor_sources
         DirectZobEditorWx/MainWindow.cpp
         DirectZobEditorWx/MainWindowInterface.cpp
         DirectZobEditorWx/ZobEditorManager.cpp
@@ -262,6 +261,7 @@ if(DIRECTZOB_BUILD_EDITOR)
         DirectZobEditorWx/Dialogs.cpp
         DirectZobEditorWx/DialogsInterface.cpp
     )
+    add_executable(DirectZobEditor DirectZobEditorWx/directZobEditor.cpp ${directzob_editor_sources})
     if(WIN32)
         set_target_properties(DirectZobEditor PROPERTIES WIN32_EXECUTABLE TRUE)
     endif()
@@ -283,6 +283,14 @@ if(DIRECTZOB_BUILD_TESTS)
     directzob_copy_runtime(DirectZobEngine_unittests)
     add_test(NAME DirectZobEngine_unittests COMMAND DirectZobEngine_unittests)
     set_tests_properties(DirectZobEngine_unittests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(DIRECTZOB_BUILD_EDITOR)
+        add_executable(DirectZobEditor_p0tests DirectZobEngine_unittests/EditorP0.cpp ${directzob_editor_sources})
+        target_link_libraries(DirectZobEditor_p0tests PRIVATE DirectZobEngine ${wxWidgets_LIBRARIES})
+        directzob_copy_runtime(DirectZobEditor_p0tests)
+        add_test(NAME DirectZobEditor_p0tests COMMAND DirectZobEditor_p0tests)
+        set_tests_properties(DirectZobEditor_p0tests PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 60)
+    endif()
 endif()
 
 message(STATUS "FBX support is disabled in this CMake configuration.")

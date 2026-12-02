@@ -1560,14 +1560,22 @@ TEST_F(RegressionP0, PhysicsMovesDynamicBodyButNotStaticBody)
 	std::string staticName = "static";
 	auto* dynamicObject = Objects()->CreateZobObject(nullptr, dynamicName);
 	auto* staticObject = Objects()->CreateZobObject(nullptr, staticName);
+	auto* physics = DirectZob::GetInstance()->GetPhysicsEngine();
+	const auto bodiesWithObjects = physics->GetWorld()->getNbRigidBodies();
 	auto* dynamicBody = dynamicObject->GetPhysicComponentNoConst()->GetRigidBody();
 	auto* staticBody = staticObject->GetPhysicComponentNoConst()->GetRigidBody();
 	dynamicBody->setType(reactphysics3d::BodyType::DYNAMIC);
 	staticBody->setType(reactphysics3d::BodyType::STATIC);
 	const float dynamicStart = dynamicBody->getTransform().getPosition().y;
 	const float staticStart = staticBody->getTransform().getPosition().y;
-	auto* physics = DirectZob::GetInstance()->GetPhysicsEngine();
 	physics->ResetAccumulator();
+	const float halfStep = 1.0f / 120.0f;
+	physics->StartUpdatePhysic(halfStep);
+	physics->WaitForUpdatePhysicEnd();
+	EXPECT_FLOAT_EQ(dynamicBody->getTransform().getPosition().y, dynamicStart);
+	physics->StartUpdatePhysic(halfStep);
+	physics->WaitForUpdatePhysicEnd();
+	EXPECT_LT(dynamicBody->getTransform().getPosition().y, dynamicStart);
 	for (int i = 0; i < 60; ++i)
 	{
 		physics->StartUpdatePhysic(1.0f / 60.0f);
@@ -1575,6 +1583,10 @@ TEST_F(RegressionP0, PhysicsMovesDynamicBodyButNotStaticBody)
 	}
 	EXPECT_LT(dynamicBody->getTransform().getPosition().y, dynamicStart);
 	EXPECT_FLOAT_EQ(staticBody->getTransform().getPosition().y, staticStart);
+	Objects()->RemoveZobObject(dynamicObject);
+	Objects()->RemoveZobObject(staticObject);
+	Objects()->DeleteMarkedObjects();
+	EXPECT_EQ(physics->GetWorld()->getNbRigidBodies(), bodiesWithObjects - 2);
 }
 
 TEST_F(RegressionP0, PhysicsPausesAndResumesDuringFrames)

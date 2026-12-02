@@ -41,6 +41,7 @@ Inspector::Inspector(wxPanel* p)
 {
 	m_parentPanel = p;
 	m_panel = NULL;
+	m_currentObject = NULL;
 	m_dirty = true;
 	m_unset = false;
 	//m_panel = p;

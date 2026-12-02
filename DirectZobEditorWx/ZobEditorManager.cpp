@@ -562,9 +562,9 @@ void ZobEditorManager::UpdateView()
 		y *= d / 10.0f;
 		if (c)
 		{
-			if (wxGetKeyState(WXK_CONTROL))
+			if (m_lastMouseEvent.ControlDown())
 			{
-				if (wxGetKeyState(WXK_SHIFT))
+				if (m_lastMouseEvent.ShiftDown())
 				{
 					c->Move(0, 0, y, false);
 				}
@@ -573,7 +573,7 @@ void ZobEditorManager::UpdateView()
 					c->Move(-x, y, 0, false);
 				}
 			}
-			else if (wxGetKeyState(WXK_SHIFT))
+			else if (m_lastMouseEvent.ShiftDown())
 			{
 				float x = (float)m_mouseDx - m_lastMouseEvent.GetX();
 				float y = (float)m_mouseDy - m_lastMouseEvent.GetY();

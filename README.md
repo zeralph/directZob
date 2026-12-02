@@ -101,6 +101,10 @@ cmake --build build/cmake-release --parallel
 cmake -E chdir build/cmake-release ctest --output-on-failure
 ```
 
+When both the editor and tests are enabled, CTest also runs the wxWidgets
+Play/Pause/Stop integration test. It needs a graphical display; on headless
+Linux, run CTest under `xvfb-run -a`.
+
 If `wx-config` is not on `PATH`, add
 `-DwxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config` to the configure command.
 If Google Test is installed outside CMake's search paths, add

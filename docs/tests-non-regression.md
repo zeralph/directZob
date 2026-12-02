@@ -59,13 +59,19 @@ répertoires temporaires pour les tests qui écrivent. Les archives de test
 contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
 une copie de [`camera.png`](../resources/camera.png) comme texture.
 
-La couverture reste partielle, notamment pour les transformations et l'éditeur.
+La couverture reste partielle, notamment pour la simulation et l'éditeur.
 Les cases restent ouvertes tant que leurs
 scénarios complets et leur exécution sur macOS et Linux ne sont pas validés.
 Le workflow Play/Pause/Stop wxWidgets utilise un instantané mémoire ; ses
 opérations de capture et restauration sont testées au niveau moteur, et
-l'utilisateur a validé le workflow visuellement sur macOS. Il reste à le
-vérifier sous Linux et à automatiser le parcours de l'interface.
+l'utilisateur a validé le workflow visuellement sur macOS. Le nouveau test
+[`EditorP0.cpp`](../DirectZobEngine_unittests/EditorP0.cpp) déclenche les vrais
+boutons et vérifie simulation, pause, reprise et restauration de scène ; il
+passe sur macOS et reste à valider sous Linux.
+Le thread de rendu est maintenant arrêté avant la destruction de l'éditeur ;
+la création des bitmaps et la fin du chargement des scènes sont traitées sur
+le thread de l'interface. L'utilisateur a confirmé le fonctionnement sur
+macOS après cette modification ; la validation Linux reste à effectuer.
 Un test supplémentaire vérifie que la régénération des identifiants conserve
 le type et le sous-type des objets, caméras et lumières.
 Le test OBJ vérifie les sommets, normales, UV, matériau, pixel de texture et
@@ -88,7 +94,7 @@ La réutilisation d'un chemin invalide son ancien chemin résolu et ses données
 un chemin relatif déjà résolu suit le déplacement du workspace. L'import d'un
 asset avec et sans parent vérifie le remappage des références internes et la
 conservation des références externes.
-Sur macOS et dans le build Azure Linux 2219, 54 tests passent et le test FBX
+Sur macOS et dans le build Azure Linux 2225, 54 tests passent et le test FBX
 reste ignoré. La scène voiture a été validée
 visuellement après les dernières corrections moteur.
 
@@ -101,7 +107,12 @@ avant de recharger la première. Un chemin absolu externe au workspace est
 également testé en sérialisation/relecture.
 La correction des transformations et de leur quaternion sérialisé est validée
 par les tests macOS et Linux ; la scène voiture a été vérifiée visuellement.
-La vérification des références dans la seconde scène reste à valider sous Linux.
+Les références de la seconde scène et leur suppression au retour à la première
+scène sont également vérifiées sur macOS et Linux.
+Le test de physique vérifie également l'accumulation de deux demi-pas, le
+déplacement d'un corps dynamique, l'immobilité d'un corps statique et leur
+destruction ; sa dernière version reste à valider sous Linux. La pause et la
+reprise sont testées séparément pendant des images moteur.
 
 ### Scènes et objets
 
@@ -112,7 +123,7 @@ La vérification des références dans la seconde scène reste à valider sous L
   sauvegarder dans un répertoire temporaire, la décharger et la recharger ;
   comparer noms, hiérarchie, transformations, composants, propriétés, caméra
   active et chemins de ressources attendus.
-- [ ] **Cycles de vie** : charger A, décharger, charger B puis recharger A ;
+- [x] **Cycles de vie** : charger A, décharger, charger B puis recharger A ;
   vérifier l'absence d'objets, matériaux, caméras ou références résiduels et
   que le résultat de A est stable. Couvrir aussi la création d'une scène vide.
 - [x] **Erreur de chargement** : fichier absent, XML malformé et ressource
@@ -146,7 +157,8 @@ La vérification des références dans la seconde scène reste à valider sous L
   simulation, suspendre, reprendre puis arrêter ; vérifier la restauration de
   la scène d'avant Play, y compris les transformations, propriétés et objets
   créés ou supprimés pendant la simulation. La restauration par instantané est
-  implémentée ; le parcours reste à valider sous Linux et à automatiser.
+  implémentée et le parcours automatisé sur macOS ; il reste à valider sous
+  Linux.
 
 ### Fichiers et meshes
 

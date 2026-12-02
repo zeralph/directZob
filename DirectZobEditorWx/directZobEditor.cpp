@@ -1,6 +1,7 @@
 
 
 #include <wx/wx.h>
+#include <wx/weakref.h>
 #include <thread> 
 #include <mutex>
 #include "MainWindowInterface.h"
@@ -19,7 +20,7 @@ private:
     void RenderAFrame();
     DirectZob* m_directZob;
     std::thread m_engineThread;
-    MainWindowInterface* m_mainWindow;
+    wxWeakRef<MainWindowInterface> m_mainWindow;
     ZobEditorManager* m_editor;
 };
 
@@ -32,10 +33,12 @@ enum
 
 int MyApp::OnExit()
 {
+    const int result = wxApp::OnExit();
+    delete m_mainWindow.get();
     m_directZob->Unload();
     delete m_directZob;
     delete m_editor;
-    return 0;
+    return result;
 }
 
 bool MyApp::OnInit()

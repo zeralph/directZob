@@ -4,7 +4,11 @@
 #include <wx/timer.h>
 #include <wx/graphics.h>
 #include <wx/fileconf.h>
+#include <atomic>
+#include <condition_variable>
 #include <mutex>
+#include <thread>
+#include <vector>
 #include "MainWindow.h"
 #include "../DirectZobEngine/Events.h"
 
@@ -97,6 +101,7 @@ public:
     ZobEditorManager* m_editor;
 
 private:
+    friend class EditorP0TestWindow;
     enum eInspectorTabs
     {
         eInpector_object = 0,
@@ -119,6 +124,15 @@ private:
     wxFileConfig                m_config;
     wxTimer                     m_timer;
     std::mutex                  m_engineMutex;
-    bool                        m_run;
-    volatile bool               m_renderedAFrame;
+    std::mutex                  m_frameMutex;
+    std::condition_variable     m_frameCondition;
+    std::thread                 m_renderThread;
+    bool                        m_run = true;
+    bool                        m_renderedAFrame = false;
+    std::atomic<bool>           m_sceneLoadedPending{false};
+    int                         m_renderWidth = 0;
+    int                         m_renderHeight = 0;
+    int                         m_frameWidth = 0;
+    int                         m_frameHeight = 0;
+    std::vector<unsigned int>   m_framePixels;
 };

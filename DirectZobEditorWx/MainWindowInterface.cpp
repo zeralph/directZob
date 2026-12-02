@@ -6,7 +6,8 @@
 #include <wx/dc.h>
 #include <wx/display.h>
 #include <wx/fileconf.h>
-#include <thread>
+#include <wx/log.h>
+#include <wx/thread.h>
 #include "MainWindowInterface.h"
 #include "MainWindow.h"
 #include "ZobEditorManager.h"
@@ -48,18 +49,16 @@ MainWindowInterface::MainWindowInterface(DirectZob* dz, ZobEditorManager* dze) :
 #if WINDOWS
     m_renderPanel->SetDoubleBuffered(true);
 #endif
-    m_renderedAFrame = false;
     m_timer.SetOwner(this);
-    m_timer.Start(16);
     this->Bind(wxEVT_TIMER, &MainWindowInterface::OnTimer, this);
     Connect(wxID_ANY, wxEVT_IDLE, wxIdleEventHandler(MainWindowInterface::OnIdle));
     m_renderPanel->Bind(wxEVT_PAINT, &MainWindowInterface::OnPaint, this);
     wxDisplay display(wxDisplay::GetFromWindow(this));
     wxRect screen = display.GetGeometry();
     this->SetSize(50, 50, screen.width-100, screen.height-100);
-    m_run = true;
-    std::thread t = std::thread(&MainWindowInterface::MyThread, this);
-    t.detach();
+    m_renderPanel->GetClientSize(&m_renderWidth, &m_renderHeight);
+    m_renderThread = std::thread(&MainWindowInterface::MyThread, this);
+    m_timer.Start(16);
 }
 void MainWindowInterface::OnRemoveZobObject(ZobObject* z)
 {
@@ -70,63 +69,43 @@ void MainWindowInterface::OnRemoveZobObject(ZobObject* z)
 }
 void MainWindowInterface::MyThread()
 {
-    while (m_run)
+    for (;;)
     {
-        if (!m_renderedAFrame)
+        int width;
+        int height;
         {
-            std::lock_guard<std::mutex> lock(m_engineMutex);
-            m_editor->UpdateEngine();
-            RenderAFrame();
-            m_editor->PostUpdate();
-            m_currentZobObjectInspector->ThreadSafeUpdate();
-            const uint* buffer = m_directZob->GetBufferData();
-            int width = m_directZob->GetBufferWidth();
-            int height = m_directZob->GetBufferHeight();
-            uint* engineData = m_directZob->GetEditorBufferDataNoConst();
-            // Now transfer the pixel data into a wxBitmap
-            wxBitmap b(width, height, 24);
-            wxNativePixelData data(b);
-            if (!data)
-            {
-                m_renderedAFrame = true;
+            std::unique_lock<std::mutex> lock(m_frameMutex);
+            m_frameCondition.wait(lock, [this] {
+                return !m_run || (!m_renderedAFrame && !m_sceneLoadedPending &&
+                    m_renderWidth > 0 && m_renderHeight > 0);
+            });
+            if (!m_run)
                 return;
-            }
-            wxNativePixelData::Iterator p(data);
-            int curPixelDataLoc = 0;
-            for (int y = 0; y < height; ++y)
-            {
-                wxNativePixelData::Iterator rowStart = p;
-                for (int x = 0; x < width; ++x, ++p)
-                {
-                    uint c = engineData[curPixelDataLoc];
-                    if (c != 0)
-                    {
-                        int tt = 0;
-                        tt++;
-                    }
-                    uint r = (c & 0xFF0000) >> 16;
-                    uint g = (c & 0x00FF00) >> 8;
-                    uint b = (c & 0x0000FF) >> 0;
-                    p.Red() = r;// 
-                    p.Green() = g;// c & 0x00FF00 >> 8;
-                    p.Blue() = b;// c & 0x0000FF;
-                    curPixelDataLoc++;
-                }
-                p = rowStart;
-                p.OffsetY(data, 1);
-            }
-            m_bitmapBuffer = b;
+            width = m_renderWidth;
+            height = m_renderHeight;
+        }
+        std::lock_guard<std::mutex> engineLock(m_engineMutex);
+        if (m_sceneLoadedPending)
+            continue;
+        m_editor->UpdateEngine();
+        m_directZob->Resize(width, height);
+        RenderAFrame();
+        m_editor->PostUpdate();
+        width = m_directZob->GetBufferWidth();
+        height = m_directZob->GetBufferHeight();
+        const uint* pixels = m_directZob->GetEditorBufferDataNoConst();
+        {
+            std::lock_guard<std::mutex> lock(m_frameMutex);
+            m_frameWidth = width;
+            m_frameHeight = height;
+            m_framePixels.assign(pixels, pixels + static_cast<size_t>(width) * height);
             m_renderedAFrame = true;
         }
     }
-    m_directZob->Unload();
 }
 
 void MainWindowInterface::RenderAFrame()
 {
-    int w, h;
-    m_renderPanel->GetClientSize(&w, &h);
-    m_directZob->Resize(w, h);
     if (m_directZob->GetEngine()->Started())
     {
         m_directZob->RunAFrame();
@@ -136,6 +115,7 @@ void MainWindowInterface::RenderAFrame()
 
 void MainWindowInterface::OnAddComponent(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     int id = event.GetId();
     if (id)
     {
@@ -149,18 +129,86 @@ void MainWindowInterface::OnAddComponent(wxCommandEvent& event)
 
 void MainWindowInterface::OnTimer(wxTimerEvent& event)
 {
-    m_editor->UpdateInterface();
+    int width, height;
+    m_renderPanel->GetClientSize(&width, &height);
+    {
+        std::lock_guard<std::mutex> lock(m_frameMutex);
+        m_renderWidth = width;
+        m_renderHeight = height;
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_engineMutex);
+        bool sceneLoaded;
+        {
+            std::lock_guard<std::mutex> frameLock(m_frameMutex);
+            sceneLoaded = m_sceneLoadedPending.exchange(false);
+        }
+        if (sceneLoaded)
+            OnSceneLoaded();
+        m_currentZobObjectInspector->ThreadSafeUpdate();
+        m_editor->UpdateInterface();
+    }
+    m_frameCondition.notify_one();
 }
 
 void MainWindowInterface::OnPaint(wxPaintEvent& event)
 {
+    std::vector<unsigned int> pixels;
+    int width = 0;
+    int height = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_frameMutex);
+        if (m_renderedAFrame)
+        {
+            pixels.swap(m_framePixels);
+            width = m_frameWidth;
+            height = m_frameHeight;
+            m_renderedAFrame = false;
+        }
+    }
+    if (!pixels.empty())
+    {
+        wxBitmap bitmap(width, height, 24);
+        bool valid = false;
+        {
+            wxNativePixelData data(bitmap);
+            if (data)
+            {
+                wxNativePixelData::Iterator p(data);
+                size_t index = 0;
+                for (int y = 0; y < height; ++y)
+                {
+                    wxNativePixelData::Iterator row = p;
+                    for (int x = 0; x < width; ++x, ++p)
+                    {
+                        unsigned int color = pixels[index++];
+                        p.Red() = (color >> 16) & 0xff;
+                        p.Green() = (color >> 8) & 0xff;
+                        p.Blue() = color & 0xff;
+                    }
+                    p = row;
+                    p.OffsetY(data, 1);
+                }
+                valid = true;
+            }
+        }
+        if (valid)
+            m_bitmapBuffer = bitmap;
+        else
+            wxLogError("Cannot create the editor frame bitmap");
+        m_frameCondition.notify_one();
+    }
     DrawFrame();
-    m_renderedAFrame = false;
 }
 
 void MainWindowInterface::OnIdle(wxIdleEvent& evt)
 {
-    if (m_renderedAFrame)
+    bool frameReady;
+    {
+        std::lock_guard<std::mutex> lock(m_frameMutex);
+        frameReady = m_renderedAFrame;
+    }
+    if (frameReady)
     {
         //m_editor->Update();
         m_renderPanel->Refresh();
@@ -185,9 +233,19 @@ void MainWindowInterface::DrawFrame()
 
 MainWindowInterface::~MainWindowInterface()
 {
-    m_run = false;
+    m_timer.Stop();
+    {
+        std::lock_guard<std::mutex> lock(m_frameMutex);
+        m_run = false;
+    }
+    m_frameCondition.notify_one();
+    if (m_renderThread.joinable())
+        m_renderThread.join();
+    m_directZob->GetZobObjectManager()->RegisterOnRemoveObjectCallback(nullptr);
     delete m_EngineInspector;
     delete m_currentZobObjectInspector;
+    delete m_SceneInspector;
+    m_singleton = nullptr;
 }
 
 void MainWindowInterface::UnsetCurrentZobVariables(ZobObject* z)
@@ -265,12 +323,19 @@ void MainWindowInterface::OnMaximize(wxMaximizeEvent& event)
 
 void MainWindowInterface::OnSceneLoaded()
 {
+    if (!wxIsMainThread())
+    {
+        std::lock_guard<std::mutex> lock(m_singleton->m_frameMutex);
+        m_singleton->m_sceneLoadedPending = true;
+        return;
+    }
     m_singleton->m_editor->OnNewScene();
     m_singleton->RefreshObjectTree();
 }
 
 void MainWindowInterface::OnCameraSelected(wxCommandEvent& event) 
 { 
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     //RefreshCamerasList();
     std::string cam = std::string(m_singleton->m_cameraSelector->GetStringSelection().mb_str());
     DirectZob::GetInstance()->GetCameraManager()->SetNextCamera(cam);
@@ -298,6 +363,7 @@ void MainWindowInterface::RefreshCamerasList()
 
 void MainWindowInterface::OnTreeSelChanging(wxTreeEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     zobTreeItemData* data = static_cast<zobTreeItemData*>(m_treeNode->GetItemData(event.GetItem()));
     if (data)
     {
@@ -312,6 +378,7 @@ void MainWindowInterface::OnTreeSelChanging(wxTreeEvent& event)
 
 void MainWindowInterface::OnTreeSelChanged(wxTreeEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     zobTreeItemData* data = static_cast<zobTreeItemData*>(m_treeNode->GetItemData(event.GetItem()));
     if (data)
     {
@@ -355,6 +422,7 @@ void MainWindowInterface::RefreshObjectTree()
 
 void MainWindowInterface::OnStartDrag(wxTreeEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     wxTreeItemId item = event.GetItem();
     if (item.IsOk())
     {
@@ -374,6 +442,7 @@ void MainWindowInterface::OnStartDrag(wxTreeEvent& event)
 
 void MainWindowInterface::OnEndDrag(wxTreeEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     wxTreeItemId item = event.GetItem();
     if (item.IsOk())
     {
@@ -496,6 +565,7 @@ void MainWindowInterface::UpdateControls()
 
 void MainWindowInterface::OnMouseClick(wxMouseEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->OnMouseClick(event);
 }
 
@@ -542,9 +612,12 @@ void MainWindowInterface::OnKeyDown(wxKeyEvent& event)
         switch (event.GetKeyCode())
         {
         case 'Z':
+        {
+            std::lock_guard<std::mutex> lock(m_engineMutex);
             m_editor->ZoomToSelected();
             handled = true;
             break;
+        }
         }
     }
     if (!handled)
@@ -555,6 +628,7 @@ void MainWindowInterface::OnKeyDown(wxKeyEvent& event)
 
 void MainWindowInterface::OnModificatorClick(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     wxToggleButton* b = (wxToggleButton*)event.GetEventObject();
     std::string s = std::string(b->GetLabel().c_str());
     if (s == "WT")
@@ -593,6 +667,7 @@ void MainWindowInterface::OnModificatorClick(wxCommandEvent& event)
 
 void MainWindowInterface::OnMouseWheel(wxMouseEvent& event)
 { 
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     if(event.m_wheelRotation != 0)
     {
         float f = (float)event.m_wheelDelta / 40.0f * event.m_wheelRotation / abs(event.m_wheelRotation);
@@ -602,6 +677,7 @@ void MainWindowInterface::OnMouseWheel(wxMouseEvent& event)
 
 void MainWindowInterface::OnMouseDown(wxMouseEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->OnMouseDown(event);
     //m_mouseDx = event.GetX();
     //m_mouseDy = event.GetY();
@@ -610,7 +686,10 @@ void MainWindowInterface::OnMouseDown(wxMouseEvent& event)
 
 void MainWindowInterface::OnMouseUp(wxMouseEvent& event)
 {
-    m_editor->OnMouseUp(event);
+    {
+        std::lock_guard<std::mutex> lock(m_engineMutex);
+        m_editor->OnMouseUp(event);
+    }
     if(event.ButtonUp(wxMouseButton::wxMOUSE_BTN_RIGHT))
     {
         m_renderPanel->PopupMenu(m_treeMenu, wxDefaultPosition);
@@ -619,12 +698,19 @@ void MainWindowInterface::OnMouseUp(wxMouseEvent& event)
 
 void MainWindowInterface::OnMotion(wxMouseEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->SetLastMouseEvent(event);
     //RefreshObjectTree();
 }
 
 void MainWindowInterface::OnNew(wxCommandEvent& event) 
 { 
+    std::lock_guard<std::mutex> lock(m_engineMutex);
+    {
+        std::lock_guard<std::mutex> frameLock(m_frameMutex);
+        m_sceneLoadedPending = false;
+    }
+    m_frameCondition.notify_one();
     m_editor->Unload();
     m_directZob->Unload();
 //    m_singleton->m_log->Clear();
@@ -642,6 +728,12 @@ void MainWindowInterface::OnOpen(wxCommandEvent& event)
     }
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
+    std::lock_guard<std::mutex> lock(m_engineMutex);
+    {
+        std::lock_guard<std::mutex> frameLock(m_frameMutex);
+        m_sceneLoadedPending = false;
+    }
+    m_frameCondition.notify_one();
     m_editor->Unload();
     m_directZob->Unload();
     m_directZob->LoadScene(p, f, MainWindowInterface::OnSceneLoaded, NULL);
@@ -657,11 +749,13 @@ void MainWindowInterface::OnSaveAs(wxCommandEvent& event)
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     p.append("\\");
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_directZob->SaveScene(p, f);
 }
 
 void MainWindowInterface::OnSave(wxCommandEvent& event) 
 { 
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     if (m_directZob->CanFastSave())
     {
         m_directZob->SaveScene();
@@ -670,26 +764,30 @@ void MainWindowInterface::OnSave(wxCommandEvent& event)
 
 void MainWindowInterface::OnExit(wxCommandEvent& event) 
 { 
-    m_run = false;
+    Close();
 }
 
 void MainWindowInterface::OnGizmosGrid(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->ShowGrid();
     DirectZob::GetInstance()->GetEngine()->ShowGrid(!b);
 }
 void MainWindowInterface::OnGizmosText(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->ShowText();
     DirectZob::GetInstance()->GetEngine()->ShowText(!b);
 }
 void MainWindowInterface::OnGizmosPhysics(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->DrawPhysyicsGizmos();
     DirectZob::GetInstance()->GetEngine()->DrawPhysyicsGizmos(!b);
 }
 void MainWindowInterface::OnGizmosObjects(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->DrawZobObjectGizmos();
     DirectZob::GetInstance()->GetEngine()->DrawZobObjectGizmos(!b);
 }
@@ -714,6 +812,7 @@ void MainWindowInterface::OnTreeMenuSaveAsAsset(wxCommandEvent& event)
     }
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->SaveAsAsset(p, f);
 }
 void MainWindowInterface::OnMenuAddObject(wxCommandEvent& event)
@@ -739,15 +838,18 @@ void MainWindowInterface::OnTreeMenuRemove(wxCommandEvent& event)
 
 void MainWindowInterface::OnTreeMenuZoom(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->ZoomToSelected();
 }
 void MainWindowInterface::OnTreeMenuDuplicate(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->Duplicate();
     RefreshObjectTree();
 }
 void MainWindowInterface::OnTreeMenuShowHide(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->ShowHide();
 }
 void MainWindowInterface::OnMenuAddMesh(wxCommandEvent& event)
@@ -759,6 +861,7 @@ void MainWindowInterface::OnMenuAddMesh(wxCommandEvent& event)
     }
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->LoadMesh(p, f);
     RefreshObjectTree();
 }
@@ -775,16 +878,19 @@ void MainWindowInterface::OnMenuAddAsset(wxCommandEvent& event)
     }
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->LoadAsset(p, f);
     RefreshObjectTree();
 }
 void MainWindowInterface::OnMenuAddLight(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->CreateLight();
     RefreshObjectTree();
 }
 void MainWindowInterface::OnMenuAddCamera(wxCommandEvent& event)
 {
+    std::lock_guard<std::mutex> lock(m_engineMutex);
     m_editor->CreateCamera();
     RefreshObjectTree();
 }

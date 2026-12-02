@@ -14,14 +14,21 @@ steps:
     set -eu
     sudo -A apt-get update
     sudo -A apt-get install -y build-essential cmake libx11-dev libxml2-dev \
-      zlib1g-dev libwxgtk3.2-dev
+      zlib1g-dev libwxgtk3.2-dev libgtest-dev xvfb xauth
   displayName: Install build dependencies
 
 - script: |
     set -eu
     cmake -S . -B "$(Agent.TempDirectory)/directzob-cmake" \
       -DCMAKE_BUILD_TYPE=Release \
-      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=OFF
+      -DDIRECTZOB_BUILD_EDITOR=ON -DDIRECTZOB_BUILD_TESTS=ON
     cmake --build "$(Agent.TempDirectory)/directzob-cmake" \
-      --target DirectZobEditor --parallel 2
+      --target DirectZobEditor DirectZobEditor_p0tests --parallel 2
   displayName: Configure and build the wxWidgets editor
+
+- script: |
+    set -eu
+    xvfb-run -a ctest --test-dir "$(Agent.TempDirectory)/directzob-cmake" \
+      -R '^DirectZobEditor_p0tests$' --output-on-failure
+  workingDirectory: $(Build.SourcesDirectory)
+  displayName: Test Play/Pause/Stop in the wxWidgets editor
