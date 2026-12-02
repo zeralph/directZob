@@ -1,0 +1,5 @@
+newmtl other_surface
+Ka 0.1 0.1 0.1
+Kd 0.0 0.5 1.0
+Ks 0.0 0.0 0.0
+Ns 1

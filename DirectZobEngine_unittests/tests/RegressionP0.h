@@ -37,7 +37,7 @@ protected:
 		}
 		ASSERT_FALSE(directory.empty());
 		const std::filesystem::path fixtures = "DirectZobEngine_unittests/fixtures/p0";
-		for (const char* name : { "scene.dzs", "triangle.obj", "triangle.mtl" })
+		for (const char* name : { "scene.dzs", "triangle.obj", "triangle.mtl", "scene-b.dzs", "other.obj", "other.mtl" })
 		{
 			std::filesystem::copy_file(fixtures / name, directory / name);
 		}
@@ -97,7 +97,24 @@ TEST(ZobEntity, RegeneratePreservesSceneTypeAndSubtype)
 
 TEST_F(RegressionP0, LoadSceneWithHierarchyMeshCameraAndLight)
 {
-	Load("scene.dzs");
+	TiXmlDocument scene((directory / "scene.dzs").string().c_str());
+	ASSERT_TRUE(scene.LoadFile());
+	auto* root = scene.FirstChildElement("Scene");
+	ASSERT_NE(root, nullptr);
+	auto* object = root->FirstChildElement("ZobObject");
+	ASSERT_NE(object, nullptr);
+	auto* components = object->FirstChildElement("Components");
+	ASSERT_NE(components, nullptr);
+	TiXmlElement car("Component");
+	car.SetAttribute("Type", "Car");
+	car.SetAttribute("Guid", "2007000005");
+	TiXmlElement wheel("Var");
+	wheel.SetAttribute("Name", "Front left wheel");
+	wheel.SetAttribute("value", "4002000002");
+	car.InsertEndChild(wheel);
+	components->InsertEndChild(car);
+	ASSERT_TRUE(scene.SaveFile((directory / "scene-with-reference.dzs").string().c_str()));
+	Load("scene-with-reference.dzs");
 	auto* parent = Objects()->GetZobObject("Parent");
 	ASSERT_NE(parent, nullptr);
 	EXPECT_EQ(parent->GetIdValue(), 4002000001ULL);
@@ -106,6 +123,18 @@ TEST_F(RegressionP0, LoadSceneWithHierarchyMeshCameraAndLight)
 	ASSERT_NE(child, nullptr);
 	EXPECT_EQ(child->GetParent(), parent);
 	EXPECT_EQ(child->GetWorldPosition(), ZobVector3(3, 2, 3));
+	auto* carComponent = parent->GetComponent<ZobComponentCar>();
+	ASSERT_NE(carComponent, nullptr);
+	bool foundReference = false;
+	for (const auto& wrapper : *carComponent->GetVariablesExposer()->GetWrappedVariables())
+	{
+		if (wrapper.name == "Front left wheel" && wrapper.type == ZobVariablesExposer::eWrapperType_zobEntity)
+		{
+			foundReference = true;
+			EXPECT_EQ(wrapper.getEntity(wrapper.ptr), child);
+		}
+	}
+	EXPECT_TRUE(foundReference);
 	auto* meshComponent = parent->GetComponent<ZobComponentMesh>();
 	ASSERT_NE(meshComponent, nullptr);
 	const Mesh* mesh = meshComponent->GetMesh();
@@ -139,6 +168,17 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	auto* originalMesh = parent->GetComponent<ZobComponentMesh>();
 	ASSERT_NE(originalMesh, nullptr);
 	originalMesh->GetRenderOptions()->bTransparency = true;
+	auto* originalChild = parent->GetChild("Child");
+	ASSERT_NE(originalChild, nullptr);
+	auto* originalCar = ZobComponentFactory::CreateComponent(parent, "Car", false);
+	ASSERT_NE(originalCar, nullptr);
+	TiXmlElement references("Component");
+	TiXmlElement wheel("Var");
+	wheel.SetAttribute("Name", "Front left wheel");
+	wheel.SetAttribute("value", originalChild->ZobIdToString().c_str());
+	references.InsertEndChild(wheel);
+	originalCar->GetVariablesExposer()->ReadNode(&references);
+	const zobId carId = originalCar->GetIdValue();
 	std::string path = Path();
 	std::string file = "saved.dzs";
 	SceneLoader::SaveScene(path, file);
@@ -162,6 +202,19 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	EXPECT_EQ(mesh->GetMesh()->GetNbTriangles(), 1u);
 	ASSERT_NE(mesh->GetMesh()->GetTriangles()->at(0).material, nullptr);
 	ASSERT_NE(mesh->GetMesh()->GetTriangles()->at(0).material->GetDiffuseTexture(), nullptr);
+	auto* reloadedCar = parent->GetComponent<ZobComponentCar>();
+	ASSERT_NE(reloadedCar, nullptr);
+	EXPECT_EQ(reloadedCar->GetIdValue(), carId);
+	bool foundReference = false;
+	for (const auto& wrapper : *reloadedCar->GetVariablesExposer()->GetWrappedVariables())
+	{
+		if (wrapper.name == "Front left wheel" && wrapper.type == ZobVariablesExposer::eWrapperType_zobEntity)
+		{
+			foundReference = true;
+			EXPECT_EQ(wrapper.getEntity(wrapper.ptr), child);
+		}
+	}
+	EXPECT_TRUE(foundReference);
 	TiXmlElement savedComponents("Components");
 	mesh->SaveUnderNode(&savedComponents);
 	auto* componentNode = savedComponents.FirstChildElement("Component");
@@ -223,12 +276,6 @@ TEST_F(RegressionP0, SceneUnloadAndReloadClearsManagersAndColliders)
 
 TEST_F(RegressionP0, LoadingAnotherSceneReplacesPreviousScene)
 {
-	{
-		std::ofstream emptyScene(directory / "empty.dzs");
-		ASSERT_TRUE(emptyScene.is_open());
-		emptyScene << "<Scene><Globals /></Scene>";
-		ASSERT_TRUE(emptyScene.good());
-	}
 	Load("scene.dzs");
 	auto* original = Objects()->GetZobObject("Parent");
 	ASSERT_NE(original, nullptr);
@@ -239,15 +286,27 @@ TEST_F(RegressionP0, LoadingAnotherSceneReplacesPreviousScene)
 	EXPECT_GT(meshes, 0);
 	EXPECT_GT(materials, 0);
 	EXPECT_GT(bodies, 1u);
-	Load("empty.dzs");
+	Load("scene-b.dzs");
 	EXPECT_EQ(Objects()->GetZobObject("Parent"), nullptr);
 	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(originalId), nullptr);
 	EXPECT_EQ(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera(), nullptr);
 	EXPECT_TRUE(DirectZob::GetInstance()->GetLightManager()->GetLights()->empty());
-	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetNbMaterials(), 0);
-	EXPECT_EQ(DirectZob::GetInstance()->GetMeshManager()->GetNbMeshes(), 0);
-	EXPECT_EQ(DirectZob::GetInstance()->GetPhysicsEngine()->GetWorld()->getNbRigidBodies(), 1u);
+	auto* other = Objects()->GetZobObject("Other");
+	ASSERT_NE(other, nullptr);
+	EXPECT_EQ(other->GetIdValue(), 4002000101ULL);
+	EXPECT_EQ(other->GetLocalPosition(), ZobVector3(7, 8, 9));
+	auto* otherMesh = other->GetComponent<ZobComponentMesh>();
+	ASSERT_NE(otherMesh, nullptr);
+	ASSERT_NE(otherMesh->GetMesh(), nullptr);
+	ASSERT_EQ(otherMesh->GetMesh()->GetNbTriangles(), 1u);
+	const auto* otherMaterial = otherMesh->GetMesh()->GetTriangles()->at(0).material;
+	ASSERT_NE(otherMaterial, nullptr);
+	EXPECT_EQ(otherMaterial->GetName(), "other.other_surface");
+	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetMaterial("triangle.surface"), nullptr);
 	Load("scene.dzs");
+	EXPECT_EQ(Objects()->GetZobObject("Other"), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(4002000101ULL), nullptr);
+	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetMaterial("other.other_surface"), nullptr);
 	auto* reloaded = Objects()->GetZobObject("Parent");
 	ASSERT_NE(reloaded, nullptr);
 	EXPECT_EQ(reloaded->GetIdValue(), originalId);
@@ -524,13 +583,19 @@ TEST_F(RegressionP0, ReparentRejectsCyclesAndDeletesSubtree)
 	child->SetParent(other);
 	EXPECT_EQ(child->GetParent(), other);
 	EXPECT_EQ(child->GetWorldPosition(), before);
+	EXPECT_EQ(parent->GetChild("child"), nullptr);
+	EXPECT_EQ(other->GetChild("child"), child);
 	child->SetParent(parent);
 	EXPECT_EQ(child->GetParent(), parent);
 	EXPECT_EQ(child->GetWorldPosition(), before);
+	EXPECT_EQ(other->GetChild("child"), nullptr);
+	EXPECT_EQ(parent->GetChild("child"), child);
 	parent->SetParent(child);
 	EXPECT_NE(parent->GetParent(), child);
 	parent->SetParent(parent);
 	EXPECT_NE(parent->GetParent(), parent);
+	EXPECT_EQ(child->GetParent(), parent);
+	EXPECT_EQ(parent->GetChild("child"), child);
 	const zobId parentId = parent->GetIdValue();
 	const zobId childId = child->GetIdValue();
 	Objects()->RemoveZobObject(parent);
@@ -626,13 +691,41 @@ TEST_F(RegressionP0, SaveAndLoadAssetUnderDifferentParents)
 	auto* nested = SceneLoader::LoadAsset(other, Path(), "object.dza");
 	ASSERT_NE(nested, nullptr);
 	EXPECT_EQ(nested->GetParent(), other);
-	EXPECT_NE(nested->GetChild("Child"), nullptr);
+	ASSERT_NE(nested->GetChild("Child"), nullptr);
 	EXPECT_NE(nested->GetIdValue(), imported->GetIdValue());
 	auto* nestedCar = nested->GetComponent<ZobComponentCar>();
 	ASSERT_NE(nestedCar, nullptr);
 	EXPECT_NE(nestedCar->GetIdValue(), importedCar->GetIdValue());
 	EXPECT_EQ(referencedEntity(nestedCar, "Front left wheel"), nested->GetChild("Child"));
 	EXPECT_EQ(referencedEntity(nestedCar, "Front right wheel"), external);
+	for (auto* copy : { imported, nested })
+	{
+		EXPECT_EQ(copy->GetLocalPosition(), original->GetLocalPosition());
+		EXPECT_EQ(copy->GetChild("Child")->GetLocalPosition(), originalChild->GetLocalPosition());
+		auto* mesh = copy->GetComponent<ZobComponentMesh>();
+		ASSERT_NE(mesh, nullptr);
+		EXPECT_TRUE(mesh->IsEnabled());
+		ASSERT_NE(mesh->GetMesh(), nullptr);
+		ASSERT_EQ(mesh->GetMesh()->GetNbTriangles(), 1u);
+		const auto* material = mesh->GetMesh()->GetTriangles()->at(0).material;
+		ASSERT_NE(material, nullptr);
+		EXPECT_EQ(material->GetName(), "triangle.surface");
+		ASSERT_NE(material->GetDiffuseTexture(), nullptr);
+		EXPECT_EQ(material->GetDiffuseTexture()->GetWidth(), 1u);
+		EXPECT_EQ(material->GetDiffuseTexture()->GetHeight(), 1u);
+		ZobFilePath* file = nullptr;
+		for (const auto& wrapper : *mesh->GetVariablesExposer()->GetWrappedVariables())
+		{
+			if (wrapper.name == "File" && wrapper.type == ZobVariablesExposer::eWrapperType_path)
+				file = static_cast<ZobFilePath*>(wrapper.ptr);
+		}
+		ASSERT_NE(file, nullptr);
+		EXPECT_EQ(file->GetName(), "triangle");
+		EXPECT_EQ(file->GetFile(), "triangle.obj");
+		EXPECT_FALSE(file->IsAbsolute());
+		EXPECT_EQ(std::filesystem::path(file->GetFullPath()).lexically_normal(), directory / "triangle.obj");
+		EXPECT_TRUE(file->IsValid());
+	}
 }
 
 TEST_F(RegressionP0, DuplicateCopiesHierarchyAndDoesNotWriteAFile)
@@ -741,6 +834,17 @@ TEST_F(RegressionP0, DuplicateRemapsInternalReferencesAndKeepsExternalReferences
 	ASSERT_NE(externalId, nullptr);
 	EXPECT_EQ(std::string(internalId), expectedWheelId);
 	EXPECT_EQ(std::string(externalId), expectedExternalId);
+	duplicateWheel = duplicate->GetChild("wheel");
+	external = Objects()->GetZobObject("external");
+	ASSERT_NE(duplicateWheel, nullptr);
+	ASSERT_NE(external, nullptr);
+	for (const auto& wrapper : *duplicateComponent->GetVariablesExposer()->GetWrappedVariables())
+	{
+		if (wrapper.name == "Front left wheel" && wrapper.type == ZobVariablesExposer::eWrapperType_zobEntity)
+			EXPECT_EQ(wrapper.getEntity(wrapper.ptr), duplicateWheel);
+		else if (wrapper.name == "Front right wheel" && wrapper.type == ZobVariablesExposer::eWrapperType_zobEntity)
+			EXPECT_EQ(wrapper.getEntity(wrapper.ptr), external);
+	}
 }
 
 TEST_F(RegressionP0, ComponentReferenceCanBeLoadedAndSaved)
@@ -949,6 +1053,18 @@ TEST_F(RegressionP0, FilePathRoundTripAndMissingFile)
 	EXPECT_FALSE(restored.IsValid());
 	ZobFilePath existing("mesh", Path(), "triangle.obj", true);
 	EXPECT_TRUE(existing.IsValid());
+
+	const auto workspace = directory / "sub folder";
+	ASSERT_TRUE(std::filesystem::create_directory(workspace));
+	SceneLoader::SetWorkSpace(workspace.generic_string() + "/");
+	ZobFilePath absolute("mesh", Path(), "triangle.obj", true);
+	ZobFilePath absoluteRestored;
+	absoluteRestored.Unserialize(absolute.Serialize());
+	EXPECT_EQ(absoluteRestored.GetName(), "mesh");
+	EXPECT_EQ(absoluteRestored.GetFile(), "triangle.obj");
+	EXPECT_TRUE(absoluteRestored.IsAbsolute());
+	EXPECT_EQ(std::filesystem::path(absoluteRestored.GetFullPath()).lexically_normal(), directory / "triangle.obj");
+	EXPECT_TRUE(absoluteRestored.IsValid());
 }
 
 TEST_F(RegressionP0, ReusingFilePathResolvesTheNewResource)

@@ -92,6 +92,14 @@ Sur macOS et dans le build Azure Linux 2190, 53 tests passent et le test FBX
 reste ignoré. La scène voiture a été validée
 visuellement après les dernières corrections moteur.
 
+Les ajouts locaux, encore à valider sous Linux, vérifient les références lors
+du chargement et de la relecture d'une scène, les chemins et matériaux des
+assets importés, les liens de hiérarchie après reparentage et les références
+effectivement résolues après relecture d'une duplication. Le cycle de vie
+charge désormais deux scènes distinctes avec des meshes et matériaux différents
+avant de recharger la première. Un chemin absolu externe au workspace est
+également testé en sérialisation/relecture.
+
 ### Scènes et objets
 
 - [ ] **Chargement représentatif** : charger une petite scène `.dzs` avec

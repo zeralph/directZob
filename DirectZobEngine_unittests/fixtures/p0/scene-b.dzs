@@ -1,0 +1,16 @@
+<?xml version="1.0" ?>
+<Scene>
+    <Globals />
+    <ZobObject Guid="4002000101">
+        <Var Name="Name" value="Other" />
+        <Var Name="Position" value="7;8;9;1" />
+        <Var Name="Scale" value="1;1;1;1" />
+        <Var Name="Quaternion" value="0;0;0;1" />
+        <Components>
+            <Component Type="Mesh" Guid="2007000101">
+                <Var Name="Enabled" value="True" />
+                <Var Name="File" value="other;./;other.obj;0" />
+            </Component>
+        </Components>
+    </ZobObject>
+</Scene>
