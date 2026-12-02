@@ -350,6 +350,20 @@ TEST_F(RegressionP0, LoadingAnotherSceneReplacesPreviousScene)
 	ASSERT_NE(other, nullptr);
 	EXPECT_EQ(other->GetIdValue(), 4002000101ULL);
 	EXPECT_EQ(other->GetLocalPosition(), ZobVector3(7, 8, 9));
+	auto* otherChild = other->GetChild("OtherChild");
+	ASSERT_NE(otherChild, nullptr);
+	auto* otherCar = other->GetComponent<ZobComponentCar>();
+	ASSERT_NE(otherCar, nullptr);
+	bool foundReference = false;
+	for (const auto& wrapper : *otherCar->GetVariablesExposer()->GetWrappedVariables())
+	{
+		if (wrapper.name == "Front left wheel" && wrapper.type == ZobVariablesExposer::eWrapperType_zobEntity)
+		{
+			foundReference = true;
+			EXPECT_EQ(wrapper.getEntity(wrapper.ptr), otherChild);
+		}
+	}
+	EXPECT_TRUE(foundReference);
 	auto* otherMesh = other->GetComponent<ZobComponentMesh>();
 	ASSERT_NE(otherMesh, nullptr);
 	ASSERT_NE(otherMesh->GetMesh(), nullptr);
@@ -361,6 +375,8 @@ TEST_F(RegressionP0, LoadingAnotherSceneReplacesPreviousScene)
 	Load("scene.dzs");
 	EXPECT_EQ(Objects()->GetZobObject("Other"), nullptr);
 	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(4002000101ULL), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(4002000102ULL), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobComponent>(2007000102ULL), nullptr);
 	EXPECT_EQ(DirectZob::GetInstance()->GetMaterialManager()->GetMaterial("other.other_surface"), nullptr);
 	auto* reloaded = Objects()->GetZobObject("Parent");
 	ASSERT_NE(reloaded, nullptr);

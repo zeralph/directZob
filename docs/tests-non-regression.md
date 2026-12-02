@@ -16,7 +16,7 @@ La suite est assemblée dans
 constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
-commentés. Sur le Mac arm64 testé et dans le build Azure Linux, 53 tests
+commentés. Sur le Mac arm64 testé et dans le build Azure Linux, 54 tests
 passent et le test FBX est ignoré. Le moteur compile aussi dans le build Azure
 Windows, qui n'exécute pas les tests.
 
@@ -88,7 +88,7 @@ La réutilisation d'un chemin invalide son ancien chemin résolu et ses données
 un chemin relatif déjà résolu suit le déplacement du workspace. L'import d'un
 asset avec et sans parent vérifie le remappage des références internes et la
 conservation des références externes.
-Sur macOS et dans le build Azure Linux 2213, 53 tests passent et le test FBX
+Sur macOS et dans le build Azure Linux 2219, 54 tests passent et le test FBX
 reste ignoré. La scène voiture a été validée
 visuellement après les dernières corrections moteur.
 
@@ -99,16 +99,16 @@ effectivement résolues après relecture d'une duplication. Le cycle de vie
 charge désormais deux scènes distinctes avec des meshes et matériaux différents
 avant de recharger la première. Un chemin absolu externe au workspace est
 également testé en sérialisation/relecture.
-Une correction locale synchronise les transformations et leur quaternion
-sérialisé ; sa validation Linux et la vérification visuelle de la scène voiture
-restent à effectuer. Sur macOS, 54 tests passent et le test FBX est ignoré.
+La correction des transformations et de leur quaternion sérialisé est validée
+par les tests macOS et Linux ; la scène voiture a été vérifiée visuellement.
+La vérification des références dans la seconde scène reste à valider sous Linux.
 
 ### Scènes et objets
 
 - [x] **Chargement représentatif** : charger une petite scène `.dzs` avec
   hiérarchie, caméra, lumière, mesh et composants ; vérifier leurs propriétés
   et leurs références, pas seulement les nombres d'objets et de matériaux.
-- [ ] **Sauvegarde puis relecture** : créer ou modifier une scène, la
+- [x] **Sauvegarde puis relecture** : créer ou modifier une scène, la
   sauvegarder dans un répertoire temporaire, la décharger et la recharger ;
   comparer noms, hiérarchie, transformations, composants, propriétés, caméra
   active et chemins de ressources attendus.
