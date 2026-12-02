@@ -16,7 +16,7 @@ La suite est assemblée dans
 constructeur de vecteur, les matrices, les transformations d'une hiérarchie,
 la réinitialisation de colliders primitifs, deux meshes OBJ et le chargement,
 déchargement et rechargement d'une scène. Les anciens tests `ZOBGUID` sont
-commentés. Sur le Mac arm64 testé et dans le build Azure Linux, 48 tests
+commentés. Sur le Mac arm64 testé et dans le build Azure Linux, 53 tests
 passent et le test FBX est ignoré. Le moteur compile aussi dans le build Azure
 Windows, qui n'exécute pas les tests.
 
@@ -88,9 +88,8 @@ La réutilisation d'un chemin invalide son ancien chemin résolu et ses données
 un chemin relatif déjà résolu suit le déplacement du workspace. L'import d'un
 asset avec et sans parent vérifie le remappage des références internes et la
 conservation des références externes.
-Sur macOS, 53 tests passent et le test FBX reste ignoré ; ces ajouts restent à valider
-sous Linux. Le build Azure Linux précédent comptait 48 tests réussis et un
-test FBX ignoré. La scène voiture a été validée
+Sur macOS et dans le build Azure Linux 2190, 53 tests passent et le test FBX
+reste ignoré. La scène voiture a été validée
 visuellement après les dernières corrections moteur.
 
 ### Scènes et objets
