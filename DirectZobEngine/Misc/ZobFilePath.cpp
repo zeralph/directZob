@@ -94,6 +94,10 @@ void ZobFilePath::ChangePath(std::string& path, std::string& file, bool bAbsolut
 
 bool ZobFilePath::IsValid()
 {
+	if (!SceneLoader::LoadFromArchive() && m_freeBuffer)
+	{
+		GetFullPath();
+	}
 	if (m_bufLen > 0 && m_buf != NULL)
 	{
 		return true;
@@ -123,11 +127,18 @@ void ZobFilePath::Reset()
 	m_path = ""; 
 	m_file = "";
 	m_fullPath = "";
+	m_fullPathWorkspace.clear();
 	m_bAbsolute = false;
 }
 
 std::string ZobFilePath::GetFullPath()
 {
+	const std::string& workspace = SceneLoader::GetResourcePath();
+	if (!m_bAbsolute && !m_fullPath.empty() && m_fullPathWorkspace != workspace)
+	{
+		UnloadData();
+		m_fullPath.clear();
+	}
 	if (m_fullPath.length() == 0)
 	{
 		if (m_bAbsolute)
@@ -136,7 +147,8 @@ std::string ZobFilePath::GetFullPath()
 		}
 		else
 		{
-			m_fullPath = std::string(SceneLoader::GetResourcePath());
+			m_fullPath = workspace;
+			m_fullPathWorkspace = workspace;
 			if (m_fullPath.length() && m_fullPath[m_fullPath.length() - 1] != '/')
 			{
 				m_fullPath.append("/");
@@ -198,6 +210,10 @@ std::string ZobFilePath::Serialize()
 
 void ZobFilePath::LoadData()
 {
+	if (!SceneLoader::LoadFromArchive() && m_freeBuffer)
+	{
+		GetFullPath();
+	}
 	if (m_buf != NULL)
 	{
 		return;
@@ -273,6 +289,12 @@ void ZobFilePath::Unserialize(std::string s)
 	del1 = s.find(';');
 	if (del1 != std::string::npos)
 	{
+		UnloadData();
+		m_buf = nullptr;
+		m_bufLen = 0;
+		m_freeBuffer = true;
+		m_fullPath.clear();
+		m_fullPathWorkspace.clear();
 		m_name = s.substr(0, del1);
 		del2 = s.find(';', del1 + 1);
 		if (del1 != std::string::npos)

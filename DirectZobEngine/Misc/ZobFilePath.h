@@ -47,6 +47,7 @@ private:
 	std::string					m_path;
 	std::string					m_file;
 	std::string					m_fullPath;
+	std::string					m_fullPathWorkspace;
 	bool						m_bAbsolute;
 	eFileType					m_fileType;
 	char*						m_buf;

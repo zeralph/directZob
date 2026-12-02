@@ -30,6 +30,11 @@ ZobEntity::ZobEntity(const zobId zid)
 
 ZobEntity::~ZobEntity()
 {
+	for (const auto& entry : m_entityMap)
+	{
+		if (entry.second != this && entry.second->m_varExposer)
+			entry.second->m_varExposer->ClearEntityReferences(this);
+	}
 	delete m_varExposer;
 	m_varExposer = NULL;
 	EraseEntry(m_id);

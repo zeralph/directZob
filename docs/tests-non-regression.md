@@ -51,7 +51,7 @@ l'exécution parallèle n'est pas validée.
 
 ### Avancement
 
-Les 33 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
+Les 38 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
 vérifient notamment scènes et assets, hiérarchie, duplication, colliders,
 caméras, chemins, OBJ/MTL/textures, packs et erreurs de chargement. Les
 [fixtures](../DirectZobEngine_unittests/fixtures/p0/) sont copiées dans des
@@ -59,8 +59,8 @@ répertoires temporaires pour les tests qui écrivent. Les archives de test
 contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
 une copie de [`camera.png`](../resources/camera.png) comme texture.
 
-La couverture reste partielle, notamment pour les cas limites des chemins et
-les références de composants. Les cases restent ouvertes tant que leurs
+La couverture reste partielle, notamment pour les cas limites des chemins.
+Les cases restent ouvertes tant que leurs
 scénarios complets et leur exécution sur macOS et Linux ne sont pas validés.
 Le workflow Play/Pause/Stop wxWidgets utilise un instantané mémoire ; ses
 opérations de capture et restauration sont testées au niveau moteur, et
@@ -78,9 +78,20 @@ attente et le diagnostic sans caméra. Les tests ajoutés localement couvrent
 également la récupération après une ressource de scène manquante et les
 références d'objets internes et externes lors d'une duplication et après
 sauvegarde/relecture, ainsi que la pause et la reprise de la physique pendant
-des images moteur. Sur macOS et dans Azure Linux, 48 tests passent et le test
-FBX reste ignoré. La scène voiture a été validée
-visuellement après les corrections de duplication et de pause.
+des images moteur, avec un corps statique et un corps dynamique. Les tests
+couvrent aussi les
+références vers des composants : type incompatible, duplication interne et
+externe, sauvegarde/relecture et restauration d'instantané. Les références
+vers les objets et composants supprimés sont effacées automatiquement. La
+suppression simultanée de sous-arbres voisins est également vérifiée.
+La réutilisation d'un chemin invalide son ancien chemin résolu et ses données ;
+un chemin relatif déjà résolu suit le déplacement du workspace. L'import d'un
+asset avec et sans parent vérifie le remappage des références internes et la
+conservation des références externes.
+Sur macOS, 53 tests passent et le test FBX reste ignoré ; ces ajouts restent à valider
+sous Linux. Le build Azure Linux précédent comptait 48 tests réussis et un
+test FBX ignoré. La scène voiture a été validée
+visuellement après les dernières corrections moteur.
 
 ### Scènes et objets
 

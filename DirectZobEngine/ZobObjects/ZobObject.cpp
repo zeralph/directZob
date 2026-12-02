@@ -381,10 +381,13 @@ void ZobObject::DeleteMarkedObjects()
 	}
 	else
 	{
-		for (int i = 0; i < m_children.size(); i++)
+		for (size_t i = 0; i < m_children.size();)
 		{
 			ZobObject* z = m_children[i];
+			const bool deleted = z->IsMarkedForDeletion();
 			z->DeleteMarkedObjects();
+			if (!deleted)
+				++i;
 		}
 	}
 }

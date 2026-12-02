@@ -8,6 +8,7 @@
 #include "../ZobObjects/ZobObject.h"
 #include "../Managers/CameraManager.h"
 #include "ZobComponentFactory.h"
+#include "GraphicComponents/ZobComponentSprite.h"
 #include <math.h>
 
 #define MS_TO_KMH(a) a * 3.6f 

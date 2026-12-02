@@ -14,6 +14,7 @@
 #include "../../DirectZobEngine/Managers/LightManager.h"
 #include "../../DirectZobEngine/Managers/MeshManager.h"
 #include "../../DirectZobEngine/Components/ZobComponentCar.h"
+#include "../../DirectZobEngine/Components/GraphicComponents/ZobComponentSprite.h"
 #include "../../DirectZobEngine/ZobPhysic/ZobPhysicsEngine.h"
 #include "../../DirectZobEngine/ZobPhysic/ZobPhysicComponent.h"
 
@@ -541,11 +542,68 @@ TEST_F(RegressionP0, ReparentRejectsCyclesAndDeletesSubtree)
 	EXPECT_NE(Objects()->GetZobObject("other"), nullptr);
 }
 
+TEST_F(RegressionP0, DeletingAdjacentSubtreesRemovesBoth)
+{
+	std::string firstName = "first";
+	std::string secondName = "second";
+	std::string childName = "child";
+	std::string survivorName = "survivor";
+	auto* survivor = Objects()->CreateZobObject(nullptr, survivorName);
+	auto* first = Objects()->CreateZobObject(nullptr, firstName);
+	auto* second = Objects()->CreateZobObject(nullptr, secondName);
+	auto* child = Objects()->CreateZobObject(second, childName);
+	std::string nestedFirstName = "nested first";
+	std::string nestedSecondName = "nested second";
+	auto* nestedFirst = Objects()->CreateZobObject(survivor, nestedFirstName);
+	auto* nestedSecond = Objects()->CreateZobObject(survivor, nestedSecondName);
+	const zobId firstId = first->GetIdValue();
+	const zobId secondId = second->GetIdValue();
+	const zobId childId = child->GetIdValue();
+	Objects()->RemoveZobObject(first);
+	Objects()->RemoveZobObject(second);
+	Objects()->RemoveZobObject(nestedFirst);
+	Objects()->RemoveZobObject(nestedSecond);
+	Objects()->DeleteMarkedObjects();
+	EXPECT_EQ(Objects()->GetZobObject(firstName), nullptr);
+	EXPECT_EQ(Objects()->GetZobObject(secondName), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(firstId), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(secondId), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(childId), nullptr);
+	EXPECT_EQ(Objects()->GetZobObject(survivorName), survivor);
+	EXPECT_EQ(survivor->GetChild(nestedFirstName), nullptr);
+	EXPECT_EQ(survivor->GetChild(nestedSecondName), nullptr);
+}
+
 TEST_F(RegressionP0, SaveAndLoadAssetUnderDifferentParents)
 {
 	Load("scene.dzs");
 	auto* original = Objects()->GetZobObject("Parent");
 	ASSERT_NE(original, nullptr);
+	auto* originalChild = original->GetChild("Child");
+	ASSERT_NE(originalChild, nullptr);
+	std::string externalName = "external";
+	auto* external = Objects()->CreateZobObject(nullptr, externalName);
+	auto* car = ZobComponentFactory::CreateComponent(original, "Car", false);
+	ASSERT_NE(car, nullptr);
+	TiXmlElement references("Component");
+	for (const auto& reference : { std::make_pair("Front left wheel", originalChild->ZobIdToString()),
+		std::make_pair("Front right wheel", external->ZobIdToString()) })
+	{
+		TiXmlElement variable("Var");
+		variable.SetAttribute("Name", reference.first);
+		variable.SetAttribute("value", reference.second.c_str());
+		references.InsertEndChild(variable);
+	}
+	car->GetVariablesExposer()->ReadNode(&references);
+	auto referencedEntity = [](ZobComponent* component, const std::string& name) -> ZobEntity*
+	{
+		for (const auto& wrapper : *component->GetVariablesExposer()->GetWrappedVariables())
+		{
+			if (wrapper.name == name && wrapper.type == ZobVariablesExposer::eWrapperType_zobEntity)
+				return wrapper.getEntity(wrapper.ptr);
+		}
+		return nullptr;
+	};
 	std::string asset = Path() + "object.dza";
 	original->SaveAsAsset(asset);
 	ASSERT_TRUE(std::filesystem::is_regular_file(asset));
@@ -559,12 +617,22 @@ TEST_F(RegressionP0, SaveAndLoadAssetUnderDifferentParents)
 	ASSERT_NE(importedMesh->GetMesh(), nullptr);
 	EXPECT_EQ(importedMesh->GetMesh()->GetNbTriangles(), 1u);
 	EXPECT_EQ(imported->GetLocalPosition(), original->GetLocalPosition());
+	auto* importedCar = imported->GetComponent<ZobComponentCar>();
+	ASSERT_NE(importedCar, nullptr);
+	EXPECT_NE(importedCar->GetIdValue(), car->GetIdValue());
+	EXPECT_EQ(referencedEntity(importedCar, "Front left wheel"), imported->GetChild("Child"));
+	EXPECT_EQ(referencedEntity(importedCar, "Front right wheel"), external);
 	auto* other = Objects()->CreateZobObject(nullptr, asset);
 	auto* nested = SceneLoader::LoadAsset(other, Path(), "object.dza");
 	ASSERT_NE(nested, nullptr);
 	EXPECT_EQ(nested->GetParent(), other);
 	EXPECT_NE(nested->GetChild("Child"), nullptr);
 	EXPECT_NE(nested->GetIdValue(), imported->GetIdValue());
+	auto* nestedCar = nested->GetComponent<ZobComponentCar>();
+	ASSERT_NE(nestedCar, nullptr);
+	EXPECT_NE(nestedCar->GetIdValue(), importedCar->GetIdValue());
+	EXPECT_EQ(referencedEntity(nestedCar, "Front left wheel"), nested->GetChild("Child"));
+	EXPECT_EQ(referencedEntity(nestedCar, "Front right wheel"), external);
 }
 
 TEST_F(RegressionP0, DuplicateCopiesHierarchyAndDoesNotWriteAFile)
@@ -675,6 +743,197 @@ TEST_F(RegressionP0, DuplicateRemapsInternalReferencesAndKeepsExternalReferences
 	EXPECT_EQ(std::string(externalId), expectedExternalId);
 }
 
+TEST_F(RegressionP0, ComponentReferenceCanBeLoadedAndSaved)
+{
+	std::string carName = "car";
+	std::string spriteName = "sprite";
+	auto* car = Objects()->CreateZobObject(nullptr, carName);
+	auto* spriteObject = Objects()->CreateZobObject(car, spriteName);
+	auto* carComponent = ZobComponentFactory::CreateComponent(car, "Car", false);
+	auto* sprite = dynamic_cast<ZobComponentSprite*>(
+		ZobComponentFactory::CreateComponent(spriteObject, "Sprite", false));
+	ASSERT_NE(carComponent, nullptr);
+	ASSERT_NE(sprite, nullptr);
+	sprite->Set(ZobFilePath("pixel", Path(), "pixel.png", true));
+
+	TiXmlElement references("Component");
+	TiXmlElement reference("Var");
+	reference.SetAttribute("Name", "test");
+	reference.SetAttribute("value", sprite->ZobIdToString().c_str());
+	references.InsertEndChild(reference);
+	carComponent->GetVariablesExposer()->ReadNode(&references);
+
+	auto savedSpriteId = [](ZobComponent* component)
+	{
+		TiXmlElement saved("Component");
+		component->GetVariablesExposer()->SaveUnderNode(&saved);
+		for (auto* variable = saved.FirstChildElement("Var"); variable;
+			variable = variable->NextSiblingElement("Var"))
+		{
+			const char* name = variable->Attribute("Name");
+			const char* value = variable->Attribute("value");
+			if (name && std::string(name) == "test" && value)
+				return std::string(value);
+		}
+		return std::string();
+	};
+	ASSERT_EQ(savedSpriteId(carComponent), sprite->ZobIdToString());
+
+	TiXmlElement invalidReferences("Component");
+	TiXmlElement invalidReference("Var");
+	invalidReference.SetAttribute("Name", "test");
+	invalidReference.SetAttribute("value", car->ZobIdToString().c_str());
+	invalidReferences.InsertEndChild(invalidReference);
+	testing::internal::CaptureStdout();
+	carComponent->GetVariablesExposer()->ReadNode(&invalidReferences);
+	const std::string error = testing::internal::GetCapturedStdout();
+	EXPECT_NE(error.find("Incompatible entity"), std::string::npos);
+	EXPECT_EQ(savedSpriteId(carComponent), sprite->ZobIdToString());
+	carComponent->GetVariablesExposer()->ReadNode(&references);
+
+	auto* duplicate = car->Duplicate();
+	ASSERT_NE(duplicate, nullptr);
+	auto* duplicateComponent = duplicate->GetComponent<ZobComponentCar>();
+	ASSERT_NE(duplicateComponent, nullptr);
+	auto* duplicateChild = duplicate->GetChild("sprite");
+	ASSERT_NE(duplicateChild, nullptr);
+	auto* duplicateSprite = duplicateChild->GetComponent<ZobComponentSprite>();
+	ASSERT_NE(duplicateSprite, nullptr);
+	EXPECT_NE(duplicateSprite->GetIdValue(), sprite->GetIdValue());
+	EXPECT_EQ(savedSpriteId(duplicateComponent), duplicateSprite->ZobIdToString());
+	const zobId originalSpriteId = sprite->GetIdValue();
+	const zobId duplicateSpriteId = duplicateSprite->GetIdValue();
+
+	std::string path = Path();
+	std::string file = "component-reference.dzs";
+	SceneLoader::SaveScene(path, file);
+	ASSERT_TRUE(std::filesystem::is_regular_file(directory / file));
+	Load(file);
+	car = Objects()->GetZobObject("car");
+	duplicate = Objects()->GetZobObject("car_duplicate");
+	ASSERT_NE(car, nullptr);
+	ASSERT_NE(duplicate, nullptr);
+	carComponent = car->GetComponent<ZobComponentCar>();
+	duplicateComponent = duplicate->GetComponent<ZobComponentCar>();
+	ASSERT_NE(carComponent, nullptr);
+	ASSERT_NE(duplicateComponent, nullptr);
+	EXPECT_EQ(savedSpriteId(carComponent), std::to_string(originalSpriteId));
+	EXPECT_EQ(savedSpriteId(duplicateComponent), std::to_string(duplicateSpriteId));
+
+	SceneLoader::SceneSnapshot snapshot;
+	ASSERT_TRUE(SceneLoader::CaptureSnapshot(snapshot));
+	Objects()->RemoveZobObject(car);
+	Objects()->DeleteMarkedObjects();
+	ASSERT_TRUE(SceneLoader::RestoreSnapshot(snapshot));
+	car = Objects()->GetZobObject("car");
+	duplicate = Objects()->GetZobObject("car_duplicate");
+	ASSERT_NE(car, nullptr);
+	ASSERT_NE(duplicate, nullptr);
+	carComponent = car->GetComponent<ZobComponentCar>();
+	duplicateComponent = duplicate->GetComponent<ZobComponentCar>();
+	ASSERT_NE(carComponent, nullptr);
+	ASSERT_NE(duplicateComponent, nullptr);
+	EXPECT_EQ(savedSpriteId(carComponent), std::to_string(originalSpriteId));
+	EXPECT_EQ(savedSpriteId(duplicateComponent), std::to_string(duplicateSpriteId));
+}
+
+TEST_F(RegressionP0, DuplicateKeepsExternalComponentReference)
+{
+	std::string carName = "car";
+	std::string spriteName = "external sprite";
+	auto* car = Objects()->CreateZobObject(nullptr, carName);
+	auto* spriteObject = Objects()->CreateZobObject(nullptr, spriteName);
+	auto* carComponent = ZobComponentFactory::CreateComponent(car, "Car", false);
+	auto* sprite = dynamic_cast<ZobComponentSprite*>(
+		ZobComponentFactory::CreateComponent(spriteObject, "Sprite", false));
+	ASSERT_NE(carComponent, nullptr);
+	ASSERT_NE(sprite, nullptr);
+	sprite->Set(ZobFilePath("pixel", Path(), "pixel.png", true));
+	TiXmlElement references("Component");
+	TiXmlElement reference("Var");
+	reference.SetAttribute("Name", "test");
+	reference.SetAttribute("value", sprite->ZobIdToString().c_str());
+	references.InsertEndChild(reference);
+	carComponent->GetVariablesExposer()->ReadNode(&references);
+	auto* duplicate = car->Duplicate();
+	ASSERT_NE(duplicate, nullptr);
+	auto* duplicateComponent = duplicate->GetComponent<ZobComponentCar>();
+	ASSERT_NE(duplicateComponent, nullptr);
+	TiXmlElement saved("Component");
+	duplicateComponent->GetVariablesExposer()->SaveUnderNode(&saved);
+	const char* spriteId = nullptr;
+	for (auto* variable = saved.FirstChildElement("Var"); variable;
+		variable = variable->NextSiblingElement("Var"))
+	{
+		const char* name = variable->Attribute("Name");
+		if (name && std::string(name) == "test")
+			spriteId = variable->Attribute("value");
+	}
+	ASSERT_NE(spriteId, nullptr);
+	EXPECT_EQ(std::string(spriteId), sprite->ZobIdToString());
+}
+
+TEST_F(RegressionP0, DeletingSubtreeClearsObjectAndComponentReferences)
+{
+	std::string carName = "car";
+	std::string targetName = "target";
+	std::string survivorName = "survivor";
+	auto* car = Objects()->CreateZobObject(nullptr, carName);
+	auto* target = Objects()->CreateZobObject(nullptr, targetName);
+	auto* survivor = Objects()->CreateZobObject(nullptr, survivorName);
+	auto* carComponent = ZobComponentFactory::CreateComponent(car, "Car", false);
+	auto* sprite = ZobComponentFactory::CreateComponent(target, "Sprite", false);
+	ASSERT_NE(carComponent, nullptr);
+	ASSERT_NE(sprite, nullptr);
+	TiXmlElement references("Component");
+	for (const auto& reference : { std::make_pair("Front left wheel", target->ZobIdToString()),
+		std::make_pair("Front right wheel", survivor->ZobIdToString()),
+		std::make_pair("test", sprite->ZobIdToString()) })
+	{
+		TiXmlElement variable("Var");
+		variable.SetAttribute("Name", reference.first);
+		variable.SetAttribute("value", reference.second.c_str());
+		references.InsertEndChild(variable);
+	}
+	carComponent->GetVariablesExposer()->ReadNode(&references);
+	ZobObject** objectReference = nullptr;
+	ZobObject** survivorReference = nullptr;
+	ZobComponentSprite** componentReference = nullptr;
+	for (const auto& wrapper : *carComponent->GetVariablesExposer()->GetWrappedVariables())
+	{
+		if (wrapper.name == "Front left wheel")
+			objectReference = static_cast<ZobObject**>(wrapper.ptr);
+		else if (wrapper.name == "Front right wheel")
+			survivorReference = static_cast<ZobObject**>(wrapper.ptr);
+		else if (wrapper.name == "test")
+			componentReference = static_cast<ZobComponentSprite**>(wrapper.ptr);
+	}
+	ASSERT_NE(objectReference, nullptr);
+	ASSERT_NE(survivorReference, nullptr);
+	ASSERT_NE(componentReference, nullptr);
+	ASSERT_EQ(*objectReference, target);
+	ASSERT_EQ(*survivorReference, survivor);
+	ASSERT_EQ(*componentReference, sprite);
+	const zobId targetId = target->GetIdValue();
+	const zobId spriteId = sprite->GetIdValue();
+	Objects()->RemoveZobObject(target);
+	Objects()->DeleteMarkedObjects();
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(targetId), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobComponent>(spriteId), nullptr);
+	EXPECT_EQ(*objectReference, nullptr);
+	EXPECT_EQ(*componentReference, nullptr);
+	EXPECT_EQ(*survivorReference, survivor);
+	std::string replacementName = "replacement";
+	auto* replacement = Objects()->CreateZobObject(nullptr, replacementName);
+	ASSERT_TRUE(replacement->ChangeId(targetId));
+	carComponent->GetVariablesExposer()->Load(false);
+	EXPECT_EQ(*objectReference, nullptr);
+	EXPECT_EQ(*componentReference, nullptr);
+	EXPECT_EQ(*survivorReference, survivor);
+	SceneLoader::SceneSnapshot snapshot;
+	EXPECT_TRUE(SceneLoader::CaptureSnapshot(snapshot));
+}
+
 TEST_F(RegressionP0, FilePathRoundTripAndMissingFile)
 {
 	SceneLoader::SetWorkSpace(Path());
@@ -690,6 +949,43 @@ TEST_F(RegressionP0, FilePathRoundTripAndMissingFile)
 	EXPECT_FALSE(restored.IsValid());
 	ZobFilePath existing("mesh", Path(), "triangle.obj", true);
 	EXPECT_TRUE(existing.IsValid());
+}
+
+TEST_F(RegressionP0, ReusingFilePathResolvesTheNewResource)
+{
+	SceneLoader::SetWorkSpace(Path());
+	ZobFilePath path;
+	path.Unserialize("mesh;./;triangle.obj;0");
+	ASSERT_TRUE(path.IsValid());
+	EXPECT_EQ(path.GetFullPath(), Path() + "./triangle.obj");
+	path.LoadData();
+	ASSERT_NE(path.GetData(), nullptr);
+	ASSERT_GT(path.GetDataLength(), 0);
+	path.Unserialize("missing;sub folder\\;missing.obj;0");
+	EXPECT_EQ(path.GetData(), nullptr);
+	EXPECT_EQ(path.GetDataLength(), 0);
+	EXPECT_EQ(path.GetName(), "missing");
+	EXPECT_EQ(path.GetPath(), "sub folder/");
+	EXPECT_EQ(path.GetFile(), "missing.obj");
+	EXPECT_EQ(path.GetFullPath(), Path() + "sub folder/missing.obj");
+	EXPECT_FALSE(path.IsValid());
+	path.Unserialize("image;./;pixel.png;0");
+	ASSERT_TRUE(path.IsValid());
+	path.LoadData();
+	ASSERT_GT(path.GetDataLength(), 0);
+	ASSERT_NE(path.GetData(), nullptr);
+	EXPECT_EQ(static_cast<unsigned char>(path.GetData()[0]), 0x89);
+
+	char borrowed[] = "borrowed";
+	ZobFilePath memory("memory", borrowed, sizeof(borrowed));
+	memory.Unserialize("image;./;pixel.png;0");
+	EXPECT_EQ(memory.GetData(), nullptr);
+	EXPECT_EQ(memory.GetDataLength(), 0);
+	memory.LoadData();
+	ASSERT_GT(memory.GetDataLength(), 0);
+	ASSERT_NE(memory.GetData(), nullptr);
+	EXPECT_EQ(static_cast<unsigned char>(memory.GetData()[0]), 0x89);
+	EXPECT_STREQ(borrowed, "borrowed");
 }
 
 TEST_F(RegressionP0, ObjGeometryMaterialAndResourcesUnload)
@@ -802,14 +1098,43 @@ TEST_F(RegressionP0, MissingPhysicsMeshDoesNotCreateCollider)
 
 TEST_F(RegressionP0, RelativePathsResolveAfterWorkspaceMove)
 {
+	const auto original = directory / "original workspace";
 	const auto moved = directory / "moved workspace";
-	ASSERT_TRUE(std::filesystem::create_directory(moved));
-	ASSERT_TRUE(std::filesystem::copy_file(directory / "triangle.obj", moved / "triangle.obj"));
-	SceneLoader::SetWorkSpace(moved.generic_string() + "/");
+	ASSERT_TRUE(std::filesystem::create_directory(original));
+	ASSERT_TRUE(std::filesystem::copy_file(directory / "triangle.obj", original / "triangle.obj"));
+	SceneLoader::SetWorkSpace(original.generic_string() + "/");
 	ZobFilePath restored;
 	restored.Unserialize("triangle;./;triangle.obj;0");
+	ASSERT_TRUE(restored.IsValid());
+	restored.LoadData();
+	ASSERT_GT(restored.GetDataLength(), 0);
+	std::filesystem::rename(original, moved);
+	{
+		std::ofstream replacement(moved / "triangle.obj", std::ios::binary | std::ios::trunc);
+		ASSERT_TRUE(replacement.is_open());
+		replacement << "new workspace contents";
+		ASSERT_TRUE(replacement.good());
+	}
+	SceneLoader::SetWorkSpace(moved.generic_string() + "/");
 	EXPECT_TRUE(restored.IsValid());
 	EXPECT_EQ(restored.GetFullPath(), moved.generic_string() + "/./triangle.obj");
+	EXPECT_EQ(restored.GetData(), nullptr);
+	restored.LoadData();
+	ASSERT_NE(restored.GetData(), nullptr);
+	EXPECT_EQ(std::string(restored.GetData(), restored.GetDataLength()), "new workspace contents");
+
+	const auto another = directory / "another workspace";
+	ASSERT_TRUE(std::filesystem::create_directory(another));
+	{
+		std::ofstream replacement(another / "triangle.obj", std::ios::binary);
+		ASSERT_TRUE(replacement.is_open());
+		replacement << "another workspace";
+		ASSERT_TRUE(replacement.good());
+	}
+	SceneLoader::SetWorkSpace(another.generic_string() + "/");
+	restored.LoadData();
+	ASSERT_NE(restored.GetData(), nullptr);
+	EXPECT_EQ(std::string(restored.GetData(), restored.GetDataLength()), "another workspace");
 }
 
 TEST_F(RegressionP0, CameraCanBeSwitchedAndRemoved)
@@ -1070,11 +1395,19 @@ TEST_F(RegressionP0, PhysicsPausesAndResumesDuringFrames)
 	Load("scene.dzs");
 	auto* engine = DirectZob::GetInstance();
 	ASSERT_NE(engine->GetCameraManager()->GetCurrentCamera(), nullptr);
+	auto* world = engine->GetPhysicsEngine()->GetWorld();
+	const auto initialBodies = world->getNbRigidBodies();
 	std::string name = "falling";
+	std::string staticName = "stationary";
 	auto* object = Objects()->CreateZobObject(nullptr, name);
+	auto* staticObject = Objects()->CreateZobObject(nullptr, staticName);
 	object->SetWorldPosition(0, 100, 0);
+	staticObject->SetWorldPosition(0, 200, 0);
 	auto* body = object->GetPhysicComponentNoConst()->GetRigidBody();
+	auto* staticBody = staticObject->GetPhysicComponentNoConst()->GetRigidBody();
 	body->setType(reactphysics3d::BodyType::DYNAMIC);
+	staticBody->setType(reactphysics3d::BodyType::STATIC);
+	ASSERT_EQ(world->getNbRigidBodies(), initialBodies + 2);
 	engine->RunAFrame(nullptr, nullptr);
 	ASSERT_FLOAT_EQ(body->getTransform().getPosition().y, 100.0f);
 	engine->StartPhysic();
@@ -1084,15 +1417,22 @@ TEST_F(RegressionP0, PhysicsPausesAndResumesDuringFrames)
 		engine->RunAFrame(nullptr, nullptr);
 	const float beforePause = body->getTransform().getPosition().y;
 	ASSERT_LT(beforePause, 100.0f);
+	EXPECT_FLOAT_EQ(staticBody->getTransform().getPosition().y, 200.0f);
 
 	engine->StopPhysic(false);
 	for (int i = 0; i < 5; ++i)
 		engine->RunAFrame(nullptr, nullptr);
 	EXPECT_FLOAT_EQ(body->getTransform().getPosition().y, beforePause);
+	EXPECT_FLOAT_EQ(staticBody->getTransform().getPosition().y, 200.0f);
 
 	engine->StartPhysic();
 	for (int i = 0; i < 30 && body->getTransform().getPosition().y >= beforePause; ++i)
 		engine->RunAFrame(nullptr, nullptr);
 	EXPECT_LT(body->getTransform().getPosition().y, beforePause);
+	EXPECT_FLOAT_EQ(staticBody->getTransform().getPosition().y, 200.0f);
 	engine->StopPhysic(true);
+	Objects()->RemoveZobObject(object);
+	Objects()->RemoveZobObject(staticObject);
+	Objects()->DeleteMarkedObjects();
+	EXPECT_EQ(world->getNbRigidBodies(), initialBodies);
 }

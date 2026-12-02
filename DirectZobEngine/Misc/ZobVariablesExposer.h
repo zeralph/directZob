@@ -6,6 +6,7 @@
 #include "../Rendering/Color.h"
 #include "ZobFilePath.h"
 #include "../ZobObjects/ZobEntity.h"
+#include <type_traits>
 
 class ZobEntity;
 class ZobVector2;
@@ -68,6 +69,8 @@ public:
 		//for ZobEntities
 		ZobEntity::ZobSubType zobSubType;
 		std::string strType;
+		ZobEntity* (*getEntity)(void*);
+		bool (*setEntity)(void*, ZobEntity*);
 	};
 
 	ZobVariablesExposer(zobId id);
@@ -77,6 +80,7 @@ public:
 	TiXmlNode* SaveUnderNode(TiXmlNode* node);
 	void Load(bool callCb);
 	void ReadNode(TiXmlNode* node);
+	void ClearEntityReferences(const ZobEntity* entity);
 
 	void ChangeId(zobId zid);
 
@@ -135,6 +139,24 @@ public:
 		w.internalName = s;
 		w.type = eWrapperType_zobEntity;
 		w.ptr = (void*)ptr;
+		static_assert(std::is_pointer<T>::value, "Wrapped entity must be a pointer");
+		w.getEntity = [](void* value) -> ZobEntity*
+		{
+			return *static_cast<T*>(value);
+		};
+		w.setEntity = [](void* value, ZobEntity* entity) -> bool
+		{
+			if (!entity)
+			{
+				*static_cast<T*>(value) = nullptr;
+				return true;
+			}
+			auto* typed = dynamic_cast<typename std::remove_pointer<T>::type*>(entity);
+			if (!typed)
+				return false;
+			*static_cast<T*>(value) = typed;
+			return true;
+		};
 		w.zobSubType = ZobEntity::GetSubType(m_zobId);
 		w.callback = cb;
 		w.bReadOnly = bReadOnly;

@@ -26,6 +26,8 @@ void ZobVariablesExposer::wrapperData::Init()
 	name = "";
 	internalName = "";
 	strValue = "";
+	getEntity = nullptr;
+	setEntity = nullptr;
 	enumValues.clear();
 	enumNames.clear();
 }
@@ -127,12 +129,10 @@ void ZobVariablesExposer::wrapperData::Load(bool callCb)
 	{
 		std::string s = std::string(strValue);
 		zobId zid = ZobEntity::ZobIdFromString(s);
-		ZobObject* z = ZobEntity::GetEntity<ZobObject>(zid);
-		if (z)
+		ZobEntity* entity = ZobEntity::GetEntity<ZobEntity>(zid);
+		if (entity && !setEntity(ptr, entity))
 		{
-			uintptr_t addr = reinterpret_cast<uintptr_t>(&*z);
-			ZobObject** zPtr = (ZobObject**)ptr;
-			*zPtr = (ZobObject*)addr;
+			DirectZob::LogError("Incompatible entity %s for variable %s", strValue.c_str(), name.c_str());
 		}
 	}
 	else if (type == eWrapperType_zobId)
@@ -166,6 +166,18 @@ void ZobVariablesExposer::ChangeId(zobId zid)
 	{
 		wrapperData* w = &(*iter);
 		w->id = zid;
+	}
+}
+
+void ZobVariablesExposer::ClearEntityReferences(const ZobEntity* entity)
+{
+	for (auto& wrapped : m_wrappedVariables)
+	{
+		if (wrapped.type == eWrapperType_zobEntity && wrapped.getEntity(wrapped.ptr) == entity)
+		{
+			wrapped.setEntity(wrapped.ptr, nullptr);
+			wrapped.strValue.clear();
+		}
 	}
 }
 
@@ -277,10 +289,10 @@ TiXmlNode* ZobVariablesExposer::SaveUnderNode(TiXmlNode* node)
 			}
 			case eWrapperType_zobEntity:
 			{
-				ZobObject** z = reinterpret_cast<ZobObject**>(w->ptr);
-				if (z && *z)
+				ZobEntity* entity = w->getEntity(w->ptr);
+				if (entity)
 				{
-					std::string s = (*z)->ZobIdToString();
+					std::string s = entity->ZobIdToString();
 					o.SetAttribute(XML_ATTR_VALUE, s.c_str());
 				}
 				break;
