@@ -18,7 +18,7 @@ target compiler and platform.
 ### Common requirements and options
 
 - CMake 3.18 or later and a C++17 compiler.
-- wxWidgets 3.2 or later, including its `core`, `base`, `xrc` and `richtext`
+- wxWidgets 3.2 or later, including its `core`, `base`, `xrc`, `richtext`, `html` and `xml`
   components, to build the editor.
 - Google Test 1.10 or later to build the optional tests.
 

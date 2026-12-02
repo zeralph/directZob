@@ -241,7 +241,7 @@ target_link_libraries(DirectZobExe PRIVATE DirectZobEngine)
 directzob_copy_runtime(DirectZobExe)
 
 if(DIRECTZOB_BUILD_EDITOR)
-    find_package(wxWidgets 3.2 REQUIRED COMPONENTS core base xrc richtext)
+    find_package(wxWidgets 3.2 REQUIRED COMPONENTS core base xrc richtext html xml)
     include(${wxWidgets_USE_FILE})
     add_executable(DirectZobEditor
         DirectZobEditorWx/directZobEditor.cpp
