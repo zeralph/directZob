@@ -39,6 +39,7 @@ void ZobPhysicComponent::Init()
 	q.normalize();
 	assert(q.isFinite());
 	m_localTransform.setOrientation(q);
+	m_editorLocalRotation = GetLocalOrientation();
 
 	m_localScale = Vector3(1, 1, 1);
 	m_localScale.x = m_editorLocalScale.x;
@@ -115,14 +116,24 @@ void ZobPhysicComponent::SetLocalFromOpenglMatrix(double* mat)
 	
 	t.setFromOpenGL(&d[0]);
 	m_localTransform = t;
+	SyncLocalTransformVariables();
+}
+
+void ZobPhysicComponent::SyncLocalTransformVariables()
+{
+	const Vector3& position = m_localTransform.getPosition();
+	m_editorLocalPosition = ZobVector3(position.x, position.y, position.z);
+	m_editorLocalRotation = GetLocalOrientation();
+	Quaternion q = m_localTransform.getOrientation();
+	q.normalize();
+	m_quaternion = ZobVector3(q.x, q.y, q.z, q.w);
 }
 
 void ZobPhysicComponent::SetLocalTransform(Transform t) 
 {
 	assert(t.getPosition().isFinite());
-	m_localTransform = t; 
-	m_editorLocalPosition = ZobVector3(m_localTransform.getPosition().x, m_localTransform.getPosition().y, m_localTransform.getPosition().z);
-	m_editorLocalRotation = GetLocalOrientation();
+	m_localTransform = t;
+	SyncLocalTransformVariables();
 	m_editorWorldPosition.x = t.getPosition().x;
 	m_editorWorldPosition.y = t.getPosition().y;
 	m_editorWorldPosition.z = t.getPosition().z;
@@ -140,16 +151,13 @@ void ZobPhysicComponent::SetWorldTransform(Transform t)
 	p.z /= ps.z;
 	m_localTransform.setPosition(p);
 	assert(m_localTransform.getPosition().isFinite());
-	m_editorLocalPosition = ZobVector3(m_localTransform.getPosition().x, m_localTransform.getPosition().y, m_localTransform.getPosition().z);
-	m_editorLocalRotation = GetLocalOrientation();
+	SyncLocalTransformVariables();
 }
 
 void ZobPhysicComponent::SetWorldScale(float x, float y, float z)
 {
 	Vector3 ps = GetParentWorldScale();
-	m_localScale.x = x / ps.x;
-	m_localScale.y = y / ps.y;
-	m_localScale.z = z / ps.z;
+	SetLocalScale(x / ps.x, y / ps.y, z / ps.z);
 }
 
 Vector3 ZobPhysicComponent::GetWorldScale() const

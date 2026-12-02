@@ -51,7 +51,7 @@ l'exécution parallèle n'est pas validée.
 
 ### Avancement
 
-Les 38 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
+Les 39 tests [`RegressionP0`](../DirectZobEngine_unittests/tests/RegressionP0.h)
 vérifient notamment scènes et assets, hiérarchie, duplication, colliders,
 caméras, chemins, OBJ/MTL/textures, packs et erreurs de chargement. Les
 [fixtures](../DirectZobEngine_unittests/fixtures/p0/) sont copiées dans des
@@ -59,7 +59,7 @@ répertoires temporaires pour les tests qui écrivent. Les archives de test
 contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
 une copie de [`camera.png`](../resources/camera.png) comme texture.
 
-La couverture reste partielle, notamment pour les cas limites des chemins.
+La couverture reste partielle, notamment pour les transformations et l'éditeur.
 Les cases restent ouvertes tant que leurs
 scénarios complets et leur exécution sur macOS et Linux ne sont pas validés.
 Le workflow Play/Pause/Stop wxWidgets utilise un instantané mémoire ; ses
@@ -88,21 +88,24 @@ La réutilisation d'un chemin invalide son ancien chemin résolu et ses données
 un chemin relatif déjà résolu suit le déplacement du workspace. L'import d'un
 asset avec et sans parent vérifie le remappage des références internes et la
 conservation des références externes.
-Sur macOS et dans le build Azure Linux 2190, 53 tests passent et le test FBX
+Sur macOS et dans le build Azure Linux 2213, 53 tests passent et le test FBX
 reste ignoré. La scène voiture a été validée
 visuellement après les dernières corrections moteur.
 
-Les ajouts locaux, encore à valider sous Linux, vérifient les références lors
+Les derniers ajouts, validés sur macOS et Linux, vérifient les références lors
 du chargement et de la relecture d'une scène, les chemins et matériaux des
 assets importés, les liens de hiérarchie après reparentage et les références
 effectivement résolues après relecture d'une duplication. Le cycle de vie
 charge désormais deux scènes distinctes avec des meshes et matériaux différents
 avant de recharger la première. Un chemin absolu externe au workspace est
 également testé en sérialisation/relecture.
+Une correction locale synchronise les transformations et leur quaternion
+sérialisé ; sa validation Linux et la vérification visuelle de la scène voiture
+restent à effectuer. Sur macOS, 54 tests passent et le test FBX est ignoré.
 
 ### Scènes et objets
 
-- [ ] **Chargement représentatif** : charger une petite scène `.dzs` avec
+- [x] **Chargement représentatif** : charger une petite scène `.dzs` avec
   hiérarchie, caméra, lumière, mesh et composants ; vérifier leurs propriétés
   et leurs références, pas seulement les nombres d'objets et de matériaux.
 - [ ] **Sauvegarde puis relecture** : créer ou modifier une scène, la
@@ -112,14 +115,14 @@ avant de recharger la première. Un chemin absolu externe au workspace est
 - [ ] **Cycles de vie** : charger A, décharger, charger B puis recharger A ;
   vérifier l'absence d'objets, matériaux, caméras ou références résiduels et
   que le résultat de A est stable. Couvrir aussi la création d'une scène vide.
-- [ ] **Erreur de chargement** : fichier absent, XML malformé et ressource
+- [x] **Erreur de chargement** : fichier absent, XML malformé et ressource
   manquante ; définir le contrat d'erreur, vérifier son signalement, l'absence
   de crash et la possibilité de charger ensuite une scène valide. Ces cas
   peuvent nécessiter une correction du moteur.
-- [ ] **Hiérarchie** : création, reparentage et suppression d'un sous-arbre ;
+- [x] **Hiérarchie** : création, reparentage et suppression d'un sous-arbre ;
   vérifier parents, enfants, références et gestion des transformations selon
   le contrat retenu. Définir et tester le refus des cycles et de l'auto-parentage.
-- [ ] **Identifiants et duplication** : dupliquer un objet avec enfants et
+- [x] **Identifiants et duplication** : dupliquer un objet avec enfants et
   composants ; vérifier l'unicité des identifiants, les propriétés copiées et
   les références internes vers les copies et externes vers les objets
   d'origine. Vérifier la persistance des identifiants et références après
@@ -147,14 +150,14 @@ avant de recharger la première. Un chemin absolu externe au workspace est
 
 ### Fichiers et meshes
 
-- [ ] **Chemins** : sérialiser/désérialiser `ZobFilePath` et vérifier nom,
+- [x] **Chemins** : sérialiser/désérialiser `ZobFilePath` et vérifier nom,
   fichier, caractère relatif ou absolu et chemin résolu. Couvrir espaces,
   séparateurs, dossier temporaire déplacé et ressource absente sur macOS et
   Linux ; respecter le contrat existant des chargeurs.
 - [x] **OBJ et matériaux** : ajouter une fixture OBJ/MTL minimale avec
   positions, normales, UV et texture ; vérifier géométrie, affectation du
   matériau et résolution de la texture, puis le déchargement.
-- [ ] **Export/import d'asset** : sauvegarder un objet avec enfant, composant
+- [x] **Export/import d'asset** : sauvegarder un objet avec enfant, composant
   et ressource en `.dza`, puis le réimporter avec et sans parent ; comparer la
   hiérarchie, les propriétés, les références et les chemins.
 - [x] **Pack existant** : charger un `.dzp` de test contenant scène d'entrée,

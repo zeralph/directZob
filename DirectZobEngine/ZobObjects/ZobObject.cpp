@@ -125,7 +125,7 @@ void ZobObject::InitVariablesExposer()
 	m_varExposer->WrapVariable<ZobVector3>("Position", GetPhysicComponentNoConst()->GetLocalPositionAddress(), &ZobObject::ReloadVariablesFromLocalData, false, true);
 	m_varExposer->WrapVariable<ZobVector3>("Rotation", GetPhysicComponentNoConst()->GetLocalRotationAddress(), &ZobObject::ReloadVariablesFromLocalData, false, false);
 	m_varExposer->WrapVariable<ZobVector3>("Scale", GetPhysicComponentNoConst()->GetLocalScaleAddress(), &ZobObject::ReloadVariablesFromLocalData, false, true);
-	m_varExposer->WrapVariable<ZobVector3>("Quaternion", GetPhysicComponentNoConst()->GetQuaternionAddress(), &ZobObject::ReloadVariablesFromLocalData, true, true, false);
+	m_varExposer->WrapVariable<ZobVector3>("Quaternion", GetPhysicComponentNoConst()->GetQuaternionAddress(), NULL, true, true, false);
 	m_varExposer->EndGroup();
 	//
 	m_varExposer->StartGroup("World");

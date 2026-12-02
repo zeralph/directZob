@@ -93,10 +93,11 @@ public:
 											{
 												q = qn * q;
 											}
-											m_localTransform.setOrientation(q); 
+											m_localTransform.setOrientation(q);
+											SyncLocalTransformVariables();
 										};
 	ZobVector3							GetLocalScale() const { return ZobVector3(m_localScale.x, m_localScale.y, m_localScale.z); }
-	void								SetLocalScale(float x, float y, float z) { m_localScale.x = x; m_localScale.y = y; m_localScale.z = z; }
+	void								SetLocalScale(float x, float y, float z) { m_localScale = Vector3(x, y, z); m_editorLocalScale = ZobVector3(x, y, z); }
 	ZobMatrix4x4						GetRotationMatrix() const;
 	ZobMatrix4x4						GetModelMatrix() const;
 	void								LookAt(const ZobVector3* target);
@@ -125,6 +126,7 @@ public:
 	static void							UpdateProperties(zobId zid);
 private:
 	void								UpdatePropertiesInternal();
+	void								SyncLocalTransformVariables();
 	float								ClampAngle(float a) const;
 	Transform							GetParentWorldTransform() const;
 	Vector3								GetParentWorldScale() const;

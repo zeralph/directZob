@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -165,6 +166,9 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	auto* parent = Objects()->GetZobObject("Parent");
 	ASSERT_NE(parent, nullptr);
 	parent->SetLocalPosition(4, 5, 6);
+	parent->SetLocalScale(1.5f, 2.0f, 2.5f);
+	parent->SetLocalRotation(10, 20, 30, false);
+	const ZobVector3 expectedRotation = parent->GetLocalRotation();
 	auto* originalMesh = parent->GetComponent<ZobComponentMesh>();
 	ASSERT_NE(originalMesh, nullptr);
 	originalMesh->GetRenderOptions()->bTransparency = true;
@@ -188,6 +192,12 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	ASSERT_NE(parent, nullptr);
 	EXPECT_EQ(parent->GetIdValue(), 4002000001ULL);
 	EXPECT_EQ(parent->GetLocalPosition(), ZobVector3(4, 5, 6));
+	EXPECT_EQ(parent->GetLocalScale(), ZobVector3(1.5f, 2.0f, 2.5f));
+	const ZobVector3 reloadedRotation = parent->GetLocalRotation();
+	// Scene files store quaternion components to five decimal places.
+	EXPECT_NEAR(reloadedRotation.x, expectedRotation.x, 0.005f);
+	EXPECT_NEAR(reloadedRotation.y, expectedRotation.y, 0.005f);
+	EXPECT_NEAR(reloadedRotation.z, expectedRotation.z, 0.005f);
 	auto* child = Objects()->GetZobObject("Parent/Child");
 	ASSERT_NE(child, nullptr);
 	EXPECT_EQ(child->GetIdValue(), 4002000002ULL);
@@ -247,6 +257,51 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	EXPECT_FLOAT_EQ(DirectZob::GetInstance()->GetCameraManager()->GetCurrentCamera()->GetFov(), 60.0f);
 	ASSERT_NE(DirectZob::GetInstance()->GetLightManager()->GetLight("SceneLight"), nullptr);
 	EXPECT_FLOAT_EQ(DirectZob::GetInstance()->GetLightManager()->GetLight("SceneLight")->GetIntensity(), 2.0f);
+}
+
+TEST_F(RegressionP0, SaveImmediatelyAfterWorldAxisAndMatrixTransforms)
+{
+	Load("scene.dzs");
+	auto* parent = Objects()->GetZobObject("Parent");
+	ASSERT_NE(parent, nullptr);
+	parent->SetLocalScale(2, 3, 4);
+	std::string worldName = "world-transform";
+	auto* worldObject = Objects()->CreateZobObject(parent, worldName);
+	worldObject->SetWorldScale(4, 6, 8);
+	worldObject->SetWorldRotation(15, 25, 35);
+	const auto worldRotation = worldObject->GetPhysicComponent()->GetLocalTransform().getOrientation();
+	std::string axisName = "axis-transform";
+	auto* axisObject = Objects()->CreateZobObject(nullptr, axisName);
+	ZobVector3 axis(0, 1, 0);
+	axisObject->SetLocalOrientation(&axis, 0.5f, false);
+	const auto axisRotation = axisObject->GetPhysicComponent()->GetLocalTransform().getOrientation();
+	std::string matrixName = "matrix-transform";
+	auto* matrixObject = Objects()->CreateZobObject(nullptr, matrixName);
+	double matrix[16] = { 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1 };
+	matrixObject->SetLocalFromOpenglMatrix(matrix);
+	const auto matrixRotation = matrixObject->GetPhysicComponent()->GetLocalTransform().getOrientation();
+
+	std::string path = Path();
+	std::string file = "transforms.dzs";
+	SceneLoader::SaveScene(path, file);
+	ASSERT_TRUE(std::filesystem::is_regular_file(directory / file));
+	Load(file);
+	worldObject = Objects()->GetZobObject("Parent/world-transform");
+	axisObject = Objects()->GetZobObject(axisName);
+	matrixObject = Objects()->GetZobObject(matrixName);
+	ASSERT_NE(worldObject, nullptr);
+	ASSERT_NE(axisObject, nullptr);
+	ASSERT_NE(matrixObject, nullptr);
+	EXPECT_EQ(worldObject->GetLocalScale(), ZobVector3(2, 2, 2));
+	EXPECT_EQ(matrixObject->GetLocalPosition(), ZobVector3(3, 4, 5));
+	for (const auto& entry : { std::make_pair(worldObject, worldRotation),
+		std::make_pair(axisObject, axisRotation), std::make_pair(matrixObject, matrixRotation) })
+	{
+		const auto rotation = entry.first->GetPhysicComponent()->GetLocalTransform().getOrientation();
+		const float dot = rotation.x * entry.second.x + rotation.y * entry.second.y +
+			rotation.z * entry.second.z + rotation.w * entry.second.w;
+		EXPECT_NEAR(std::abs(dot), 1.0f, 0.00001f);
+	}
 }
 
 TEST_F(RegressionP0, SceneUnloadAndReloadClearsManagersAndColliders)
