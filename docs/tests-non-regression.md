@@ -59,19 +59,18 @@ répertoires temporaires pour les tests qui écrivent. Les archives de test
 contiennent une entrée `0` sans saut de ligne ; celle avec ressources utilise
 une copie de [`camera.png`](../resources/camera.png) comme texture.
 
-La couverture reste partielle, notamment pour la simulation et l'éditeur.
-Les cases restent ouvertes tant que leurs
-scénarios complets et leur exécution sur macOS et Linux ne sont pas validés.
+Les scénarios P0 ci-dessous sont validés sur macOS et Linux. Les tests ne
+remplacent pas les vérifications visuelles complémentaires de l'éditeur.
 Le workflow Play/Pause/Stop wxWidgets utilise un instantané mémoire ; ses
 opérations de capture et restauration sont testées au niveau moteur, et
 l'utilisateur a validé le workflow visuellement sur macOS. Le nouveau test
 [`EditorP0.cpp`](../DirectZobEngine_unittests/EditorP0.cpp) déclenche les vrais
 boutons et vérifie simulation, pause, reprise et restauration de scène ; il
-passe sur macOS et reste à valider sous Linux.
+passe sur macOS et sous Linux avec affichage virtuel (build Azure 2240).
 Le thread de rendu est maintenant arrêté avant la destruction de l'éditeur ;
 la création des bitmaps et la fin du chargement des scènes sont traitées sur
 le thread de l'interface. L'utilisateur a confirmé le fonctionnement sur
-macOS après cette modification ; la validation Linux reste à effectuer.
+macOS après cette modification ; le test automatisé passe aussi sous Linux.
 Un test supplémentaire vérifie que la régénération des identifiants conserve
 le type et le sous-type des objets, caméras et lumières.
 Le test OBJ vérifie les sommets, normales, UV, matériau, pixel de texture et
@@ -94,7 +93,7 @@ La réutilisation d'un chemin invalide son ancien chemin résolu et ses données
 un chemin relatif déjà résolu suit le déplacement du workspace. L'import d'un
 asset avec et sans parent vérifie le remappage des références internes et la
 conservation des références externes.
-Sur macOS et dans le build Azure Linux 2225, 54 tests passent et le test FBX
+Sur macOS et dans le build Azure Linux 2237, 54 tests passent et le test FBX
 reste ignoré. La scène voiture a été validée
 visuellement après les dernières corrections moteur.
 
@@ -111,8 +110,8 @@ Les références de la seconde scène et leur suppression au retour à la premi�
 scène sont également vérifiées sur macOS et Linux.
 Le test de physique vérifie également l'accumulation de deux demi-pas, le
 déplacement d'un corps dynamique, l'immobilité d'un corps statique et leur
-destruction ; sa dernière version reste à valider sous Linux. La pause et la
-reprise sont testées séparément pendant des images moteur.
+destruction sur macOS et Linux. La pause et la reprise sont testées séparément
+pendant des images moteur.
 
 ### Scènes et objets
 
@@ -145,7 +144,7 @@ reprise sont testées séparément pendant des images moteur.
   compléter par création via chargement de scène, initialisation répétée,
   déchargement et rechargement. Vérifier un seul collider attendu par forme
   et l'absence de crash ou de corps résiduel.
-- [ ] **Simulation et arrêt** : avec un pas de temps contrôlé, vérifier qu'un
+- [x] **Simulation et arrêt** : avec un pas de temps contrôlé, vérifier qu'un
   corps dynamique évolue, qu'un corps statique reste immobile et qu'une pause
   n'avance pas la simulation ; tester la reprise et la destruction propre.
 - [x] **Caméra de scène** : charger une scène avec caméra active, vérifier sa
@@ -153,12 +152,12 @@ reprise sont testées séparément pendant des images moteur.
   une scène sans caméra, avec un résultat et un diagnostic définis. En cas de
   suppression de la caméra active, la caméra en attente est choisie si elle
   existe, sinon une caméra restante est activée automatiquement.
-- [ ] **Play/Pause/Stop éditeur** : depuis un état connu, lancer, modifier par
+- [x] **Play/Pause/Stop éditeur** : depuis un état connu, lancer, modifier par
   simulation, suspendre, reprendre puis arrêter ; vérifier la restauration de
   la scène d'avant Play, y compris les transformations, propriétés et objets
   créés ou supprimés pendant la simulation. La restauration par instantané est
-  implémentée et le parcours automatisé sur macOS ; il reste à valider sous
-  Linux.
+  implémentée et le parcours automatisé sur macOS et Linux avec affichage
+  virtuel.
 
 ### Fichiers et meshes
 
