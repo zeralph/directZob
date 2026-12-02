@@ -1,6 +1,7 @@
 #include <wx/wx.h>
 #include <wx/weakref.h>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 #include "../DirectZobEditorWx/MainWindowInterface.h"
 #include "../DirectZobEditorWx/ZobEditorManager.h"
@@ -85,8 +86,11 @@ public:
         std::lock_guard<std::mutex> lock(m_engineMutex);
         auto* keep = ZobEntity::GetEntity<ZobObject>(keepId);
         auto* deleted = ZobEntity::GetEntity<ZobObject>(deletedId);
-        return keep && deleted && !keep->IsVisible() &&
-            keep->GetLocalPosition() == ZobVector3(0, 100, 0) &&
+        if (!keep || !deleted)
+            return false;
+        const auto position = keep->GetLocalPosition();
+        return !keep->IsVisible() && std::abs(position.x) < 0.0001f &&
+            std::abs(position.y - 100.0f) < 0.0001f && std::abs(position.z) < 0.0001f &&
             !m_directZob->GetZobObjectManager()->GetZobObject("P0Added");
     }
 
