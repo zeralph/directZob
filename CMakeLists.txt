@@ -17,6 +17,11 @@ endif()
 
 option(DIRECTZOB_BUILD_EDITOR "Build the wxWidgets editor" ON)
 option(DIRECTZOB_BUILD_TESTS "Build the Google Test suite" OFF)
+option(DIRECTZOB_MACOS_METAL "Use MiniFB's Metal presentation backend on macOS" OFF)
+
+if(DIRECTZOB_MACOS_METAL AND NOT APPLE)
+    message(FATAL_ERROR "DIRECTZOB_MACOS_METAL is only supported on macOS.")
+endif()
 
 add_library(directzob_settings INTERFACE)
 target_compile_definitions(directzob_settings INTERFACE
@@ -81,7 +86,11 @@ if(APPLE)
         dependencies/minifb/src/macosx/OSXView.m
         dependencies/minifb/src/macosx/OSXViewDelegate.m
     )
-    target_compile_definitions(minifb PRIVATE DO_NOT_USE_METAL_API)
+    if(DIRECTZOB_MACOS_METAL)
+        target_compile_definitions(minifb PRIVATE USE_METAL_API)
+    else()
+        target_compile_definitions(minifb PRIVATE DO_NOT_USE_METAL_API)
+    endif()
     foreach(framework Cocoa Metal GameKit WebKit IOKit StoreKit MetalKit)
         find_library(${framework}_FRAMEWORK ${framework} REQUIRED)
         target_link_libraries(minifb PUBLIC "${${framework}_FRAMEWORK}")

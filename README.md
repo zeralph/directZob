@@ -26,6 +26,8 @@ The editor is enabled by default. Configure with
 `-DDIRECTZOB_BUILD_EDITOR=OFF` to build the engine and application without
 wxWidgets. Tests are disabled by default; enable them with
 `-DDIRECTZOB_BUILD_TESTS=ON`.
+On macOS, `-DDIRECTZOB_MACOS_METAL=ON` selects MiniFB's Metal presentation
+backend instead of Cocoa. The engine's rendering remains CPU-based.
 
 The examples build Release. For a single-configuration generator such as Unix
 Makefiles, use a separate build directory and set `-DCMAKE_BUILD_TYPE=Debug`
@@ -38,6 +40,47 @@ CTest runs the test executable from the repository root so it can find the
 fixtures. For detailed output, run
 `cmake -E chdir <build-directory> ctest -V`; with Visual Studio also pass
 `-C Release` or `-C Debug`.
+
+### Build and car scene scripts
+
+The scripts can be run from any working directory. They accept `Release`
+(the default), `Debug`, or `Clean`; `Clean` runs CMake's clean target only for
+the corresponding app, editor, or Metal build, in both configurations. It
+does not delete the build directories or other local dependencies.
+
+```sh
+# macOS
+./buildMacos.sh Release
+./buildEditorMacos.sh Release
+./carTestMacos.sh Release
+./buildMacosMetal.sh Release
+./carTestMacos.sh Release Metal
+./testMacos.sh
+
+# Linux
+./buildLinux.sh Release
+./buildEditorLinux.sh Release
+./carTestLinux.sh Release
+```
+
+For the editor, ensure `wx-config` is on `PATH` or set `WX_CONFIG` to its
+absolute path. `testMacos.sh` forwards its arguments to Google Test and uses
+`build/gtest` if present.
+
+```bat
+rem Windows, with Visual Studio 2022 and x64 C++ tools installed
+buildWindows.bat Release
+buildEditorWindows.bat Release
+carTestWindows.bat Release
+```
+
+On Windows, set `wxWidgets_ROOT_DIR` to the wxWidgets installation if it is not
+discovered automatically; set `wxWidgets_LIB_DIR` as well if its libraries
+are not in the usual location. The scripts use the Visual Studio 2022 x64
+generator. Build artifacts go under `build/cmake-app-<configuration>`,
+`build/cmake-editor-<configuration>`, or `build/cmake-metal-<configuration>`;
+Windows executables are additionally inside the configuration subdirectory.
+The car scripts launch the same `_carTest.dzs` scene at 960x540.
 
 ### macOS arm64
 

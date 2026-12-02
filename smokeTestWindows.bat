@@ -1,15 +1,22 @@
 @echo off
-SET target=%1
-IF [%target%]==[] ( 
-     SET target=Release
+setlocal
+set "config=%~1"
+if not defined config set "config=Release"
+if not "%~2"=="" goto usage
+if /I not "%config%"=="Debug" if /I not "%config%"=="Release" goto usage
+if /I "%config%"=="Debug" set "config=Debug"
+if /I "%config%"=="Release" set "config=Release"
+set "exe=%~dp0build\cmake-app-%config%\%config%\DirectZobExe.exe"
+if not exist "%exe%" (
+    echo Executable not found; build first with buildWindows.bat %config%. 1>&2
+    exit /b 1
 )
-echo *** SMOKE TEST TARGET %target% ***
-pushd DirectZobEngine
-XCOPY .\build\DirectZob\%target%\DirectZobExe.exe .. /Y
-XCOPY .\build\DirectZob\%target%\DirectZobExe.pdb .. /Y
-XCOPY .\build\DirectZob\%target%\libfbxsdk.dll .. /Y
-XCOPY .\build\DirectZob\%target%\gainput.dll .. /Y
-XCOPY .\build\DirectZob\%target%\optickCore.dll .. /Y
+pushd "%~dp0"
+if errorlevel 1 exit /b 1
+"%exe%" --scene .\resources\carTest.dzs --bench --test
+set "result=%errorlevel%"
 popd
-echo *** GO ***
-.\DirectZobExe.exe --scene .\resources\carTest.dzs --bench --test
+exit /b %result%
+:usage
+echo Usage: %~nx0 [Debug^|Release] 1>&2
+exit /b 2

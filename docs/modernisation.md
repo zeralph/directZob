@@ -29,16 +29,12 @@ auditer avant de modifier la distribution de ces dépendances.
 
 ### Écarts et risques observés
 
-- [`buildWindows.bat`](../buildWindows.bat) suppose des fichiers de génération
-  sous `DirectZobEngine/` qui ne sont pas présents dans le dépôt actuel ; le Gyp
-  principal est à la racine. Le pipeline Windows utilise désormais CMake.
-- [`buildLinux.sh`](../buildLinux.sh) génère dans `build/`, mais copie ensuite
-  depuis un ancien chemin sous `DirectZobEngine/build/`. Les scripts et la CI
-  doivent être vérifiés avant d'être utilisés comme procédure fiable.
+- Les scripts de build et de lancement voiture utilisent désormais CMake,
+  avec des répertoires séparés pour l'application, l'éditeur et Metal. Voir
+  les commandes et les prérequis dans le [README](../README.md).
 - Gyp et les options communes contiennent des chemins `wx-config` absolus ou
   relatifs à des installations locales ; même des cibles non éditeur peuvent
-  hériter de ces options. Les scripts comprennent aussi des installations de
-  paquets et des opérations de nettoyage ou de copie : les lire avant exécution.
+  hériter de ces options. Ces remarques concernent la configuration Gyp historique.
 - Sur un système de fichiers sensible à la casse, certains chemins Gyp ne
   correspondent pas à la casse des fichiers suivis : `Text2D.h` contre
   `text2D.h`, et `DefaultFont*.h` contre `defaultFont*.h`.

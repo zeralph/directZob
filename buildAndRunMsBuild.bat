@@ -1,11 +1,22 @@
 @echo off
-pushd .
-CALL "C:\Program Files (x86)\Microsoft Visual Studio\2017\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+setlocal
+if not "%~2"=="" (
+    echo Usage: %~nx0 [Debug^|Release] 1>&2
+    exit /b 2
+)
+set "config=%~1"
+if not defined config set "config=Release"
+if /I not "%config%"=="Debug" if /I not "%config%"=="Release" (
+    echo Usage: %~nx0 [Debug^|Release] 1>&2
+    exit /b 2
+)
+if /I "%config%"=="Debug" set "config=Debug"
+if /I "%config%"=="Release" set "config=Release"
+call "%~dp0buildWindows.bat" "%config%"
+if errorlevel 1 exit /b 1
+pushd "%~dp0"
+if errorlevel 1 exit /b 1
+"%~dp0build\cmake-app-%config%\%config%\DirectZobExe.exe" --scene .\resources\carTest.dzs --bench
+set "result=%errorlevel%"
 popd
-pushd DirectZobEngine
-CALL generate_sln.bat
-python.exe .\strip_emptylines.py .\build\DirectZob\DirectZob.sln
-msbuild build\DirectZob\DirectZob.sln /m /p:Configuration=Release -v:diag
-popd
-rem start /W DirectZobEngine\build\DirectZob\Release\DirectZobExe.exe --scene .\resources\fbx.xml --bench
-start /W DirectZobEngine\build\DirectZob\Release\DirectZobExe.exe --scene .\resources\carTest.dzs --bench
+exit /b %result%
