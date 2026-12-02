@@ -180,36 +180,37 @@ pendant des images moteur.
 
 ### Avancement : mathématiques, objets et composants
 
-Sur macOS, les tests couvrent les calculs non dégénérés, le reparentage avec
-conservation de la transformation monde, les variables exposées et le partage
-d'un matériau. Ils vérifient aussi la création, l'initialisation et la
-destruction des douze types de composants présents dans les scènes, ainsi que
-le diagnostic d'un type inconnu. Le test générique vérifie la propriété
-commune `Enabled` ; il ne valide pas toutes les propriétés propres à chaque
-composant. Les cas de vecteur nul et de matrice singulière restent à définir
-avant tout test.
+Sur macOS et Linux, les tests couvrent les calculs non dégénérés, le
+reparentage avec conservation de la transformation monde, les variables
+exposées et le partage d'un matériau. Ils vérifient aussi la création,
+l'initialisation et la destruction des douze types de composants présents
+dans les scènes, ainsi que le diagnostic d'un type inconnu. Un test
+complémentaire vérifie une propriété propre à chacun de ces types après
+initialisation ; il est validé sur macOS mais reste à exécuter sous Linux.
+Les cas de vecteur nul et de matrice singulière restent à définir avant tout
+test.
 
 La scène voiture a été vérifiée visuellement sur macOS après les corrections
-moteur. La validation Linux de ces changements reste à faire ; les cases
-restent donc ouvertes. Le test FBX reste ignoré lorsque son SDK est absent.
+moteur. Le pipeline Linux du commit `dc5dc50` a exécuté 65 tests avec succès ;
+le test FBX reste ignoré lorsque son SDK est absent.
 
 ### Mathématiques, objets et composants
 
-- [ ] **Vecteurs et matrices** : addition, produit scalaire/vectoriel,
+- [x] **Vecteurs et matrices** : addition, produit scalaire/vectoriel,
   normalisation d'un vecteur non nul, composition et inversion de
   transformations ; comparer à des résultats connus avec tolérance. Définir
   les cas dégénérés avant de tester vecteur nul ou matrice singulière.
-- [ ] **Transformations** : compléter les tests de hiérarchie existants par
+- [x] **Transformations** : compléter les tests de hiérarchie existants par
   position/rotation/échelle locales et monde, avec parent transformé et
   reparentage ; vérifier les valeurs selon la convention du moteur.
 - [ ] **Fabrique et cycle des composants** : créer les types effectivement
   utilisés, vérifier leur association à l'objet, leur initialisation, leurs
   propriétés et leur destruction ; vérifier le diagnostic d'un type inconnu.
-- [ ] **Variables exposées** : modifier puis sérialiser/recharger booléens,
+- [x] **Variables exposées** : modifier puis sérialiser/recharger booléens,
   entiers signés/non signés, réels, chaînes, vecteurs, couleurs, énumérations
   et références ; vérifier types, valeurs, lecture seule et callbacks lorsqu'ils
   s'appliquent, y compris une énumération non contiguë.
-- [ ] **Ressources partagées** : charger deux objets utilisant un même mesh
+- [x] **Ressources partagées** : charger deux objets utilisant un même mesh
   ou matériau, supprimer l'un puis décharger la scène ; vérifier la validité
   de l'autre et l'absence d'état résiduel.
 

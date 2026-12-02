@@ -85,6 +85,64 @@ TEST_F(RegressionP1, SceneComponentTypesAreCreatedInitializedAndDestroyed)
 	}
 }
 
+TEST_F(RegressionP1, SceneComponentPropertiesSurviveInitialization)
+{
+	struct PropertyCase
+	{
+		const char* component;
+		const char* property;
+		const char* value;
+		ZobVariablesExposer::eWrapperType type;
+	};
+	const PropertyCase cases[] = {
+		{ "Mesh", "Transparent", "True", ZobVariablesExposer::eWrapperType_bool },
+		{ "Text", "X", "0.375", ZobVariablesExposer::eWrapperType_float },
+		{ "PhysicMesh", "Trigger", "True", ZobVariablesExposer::eWrapperType_bool },
+		{ "Sprite", "Lighting", "Flat", ZobVariablesExposer::eWrapperType_enum },
+		{ "PhysicBox", "Trigger", "True", ZobVariablesExposer::eWrapperType_bool },
+		{ "PhysicSphere", "Radius", "2.5", ZobVariablesExposer::eWrapperType_float },
+		{ "Rotator", "Rotate X", "2.5", ZobVariablesExposer::eWrapperType_float },
+		{ "Car", "Mass", "2.5", ZobVariablesExposer::eWrapperType_float },
+		{ "Image", "X", "0.375", ZobVariablesExposer::eWrapperType_float },
+		{ "Bullet", "Speed", "2.5", ZobVariablesExposer::eWrapperType_float },
+		{ "canon", "Speed", "2.5", ZobVariablesExposer::eWrapperType_float },
+		{ "PhysicCapsule", "Radius", "2.5", ZobVariablesExposer::eWrapperType_float }
+	};
+	for (const auto& entry : cases)
+	{
+		SCOPED_TRACE(entry.component);
+		std::string name = std::string("properties ") + entry.component;
+		auto* owner = Objects()->CreateZobObject(nullptr, name);
+		TiXmlElement node("Component");
+		node.SetAttribute("Type", entry.component);
+		TiXmlElement variable("Var");
+		variable.SetAttribute("Name", entry.property);
+		variable.SetAttribute("value", entry.value);
+		node.InsertEndChild(variable);
+		auto* component = ZobComponentFactory::CreateComponent(owner, &node);
+		ASSERT_NE(component, nullptr);
+		component->Init(nullptr);
+		const auto& variables = *component->GetVariablesExposer()->GetWrappedVariables();
+		const ZobVariablesExposer::wrapperData* property = nullptr;
+		for (const auto& candidate : variables)
+		{
+			if (candidate.name == entry.property)
+				property = &candidate;
+		}
+		ASSERT_NE(property, nullptr);
+		ASSERT_EQ(property->type, entry.type);
+		if (entry.type == ZobVariablesExposer::eWrapperType_bool)
+			EXPECT_TRUE(*static_cast<bool*>(property->ptr));
+		else if (entry.type == ZobVariablesExposer::eWrapperType_float)
+			EXPECT_NEAR(*static_cast<float*>(property->ptr), std::stof(entry.value), 0.00001f);
+		else
+			EXPECT_EQ(*static_cast<Triangle::RenderOptions::eLightMode*>(property->ptr),
+				Triangle::RenderOptions::eLightMode_flat);
+		Objects()->RemoveZobObject(owner);
+		Objects()->DeleteMarkedObjects();
+	}
+}
+
 TEST_F(RegressionP1, ExposedValuesRoundTripAndCallbacks)
 {
 	std::string name = "target";
