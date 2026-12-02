@@ -7,6 +7,7 @@
 #include "tests/Mesh.h"
 #include "tests/SceneLoader.h"
 #include "tests/RegressionP0.h"
+#include "tests/RegressionP1.h"
 
 int main(int argc, char** argv)
 {

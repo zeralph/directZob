@@ -4,6 +4,10 @@
 #include "../ZobObjects/ZobObject.h"
 #include "../DirectZob.h"
 #include "../../dependencies/tinyxml/tinyxml.h"
+#include <cerrno>
+#include <cctype>
+#include <cstdlib>
+#include <limits>
 ZobVariablesExposer::ZobVariablesExposer(zobId id)
 {
 	m_wrappedVariables.clear();
@@ -51,8 +55,19 @@ void ZobVariablesExposer::wrapperData::Load(bool callCb)
 	}
 	else if (type == eWrapperType_uint)
 	{
-		uint* i = (uint*)ptr;
-		*i = atoi(strValue.c_str());
+		const char* start = strValue.c_str();
+		while (std::isspace(static_cast<unsigned char>(*start)))
+			++start;
+		char* end = nullptr;
+		errno = 0;
+		const unsigned long long parsed = std::strtoull(start, &end, 10);
+		if (*start == '-' || start == end || *end != '\0' || errno == ERANGE ||
+			parsed > std::numeric_limits<uint>::max())
+		{
+			DirectZob::LogError("Invalid unsigned value '%s' for variable %s", strValue.c_str(), name.c_str());
+			return;
+		}
+		*static_cast<uint*>(ptr) = static_cast<uint>(parsed);
 	}
 	else if (type == eWrapperType_int)
 	{
@@ -196,6 +211,13 @@ TiXmlNode* ZobVariablesExposer::SaveUnderNode(TiXmlNode* node)
 			{
 				int* i = (int*)(w->ptr);
 				std::string s = std::to_string(*i);
+				o.SetAttribute(XML_ATTR_VALUE, s.c_str());
+				break;
+			}
+			case eWrapperType_uint:
+			{
+				const uint* i = static_cast<const uint*>(w->ptr);
+				const std::string s = std::to_string(*i);
 				o.SetAttribute(XML_ATTR_VALUE, s.c_str());
 				break;
 			}

@@ -7,6 +7,7 @@
 #include <wx/clrpicker.h>
 #include <wx/combobox.h>
 #include <wx/checkbox.h>
+#include <algorithm>
 #include "MainWindowInterface.h"
 
 /*------------------------------------------------
@@ -235,9 +236,6 @@ ZobEnumCtrl::ZobEnumCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* 
 	wxStaticText* t = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize, 0);
 	t->Wrap(-1);
 	
-	float* f = (float*)w->ptr;
-	std::string s;
-	Inspector::FloatToString(*f, s);
 	m_c = new wxChoice(p, wxID_ANY, wxDefaultPosition, Inspector::sComboSize, 0, NULL, 0);
 
 	std::vector<std::string>::const_iterator iter;
@@ -245,8 +243,11 @@ ZobEnumCtrl::ZobEnumCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* 
 	{
 		m_c->Append((*iter));
 	}
-	int* idx = (int*)m_vars->ptr;
-	m_c->SetSelection(*idx);
+	const int value = *(int*)m_vars->ptr;
+	const auto selected = std::find(w->enumValues.begin(), w->enumValues.end(), value);
+	if (selected != w->enumValues.end())
+		m_c->SetSelection(static_cast<int>(selected - w->enumValues.begin()));
+	m_c->Enable(!w->bReadOnly);
 	bs->Add(m_c, 0, wxALL, 1);
 	bs->Add(t, 0, wxALL, 1);
 	b->Add(bs);

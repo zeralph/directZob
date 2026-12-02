@@ -263,9 +263,10 @@ public:
 		}
 		w.ptr = ptr;
 		w.callback = cb;
+		w.bReadOnly = bReadOnly;
 		w.bSave = bSave;
-		w.enumValues.resize(nbParams);
-		w.enumNames.resize(nbParams);
+		w.enumValues.reserve(nbParams);
+		w.enumNames.reserve(nbParams);
 		for (int i = 0; i < nbParams; i++)
 		{
 			int v = (int)enumValues[i];

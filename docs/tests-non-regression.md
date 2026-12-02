@@ -178,6 +178,21 @@ pendant des images moteur.
 
 ## P1 — Contrats moteur et migration de l'éditeur
 
+### Avancement : mathématiques, objets et composants
+
+Sur macOS, les tests couvrent les calculs non dégénérés, le reparentage avec
+conservation de la transformation monde, les variables exposées et le partage
+d'un matériau. Ils vérifient aussi la création, l'initialisation et la
+destruction des douze types de composants présents dans les scènes, ainsi que
+le diagnostic d'un type inconnu. Le test générique vérifie la propriété
+commune `Enabled` ; il ne valide pas toutes les propriétés propres à chaque
+composant. Les cas de vecteur nul et de matrice singulière restent à définir
+avant tout test.
+
+La scène voiture a été vérifiée visuellement sur macOS après les corrections
+moteur. La validation Linux de ces changements reste à faire ; les cases
+restent donc ouvertes. Le test FBX reste ignoré lorsque son SDK est absent.
+
 ### Mathématiques, objets et composants
 
 - [ ] **Vecteurs et matrices** : addition, produit scalaire/vectoriel,

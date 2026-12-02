@@ -566,18 +566,24 @@ void ZobObject::SetParent(ZobObject* p)
 			DirectZob::LogInfo("Reparented %s from %s to %s", this->GetName().c_str(), m_parent->GetName().c_str(), p->GetName().c_str());
 			//DirectZob::LogInfo("Reparented %s from %s to %s", ZobIdToString().c_str(), m_parent->ZobIdToString().c_str(), p->ZobIdToString().c_str());
 		}
-		ZobVector3 pos = GetWorldPosition();
-		ZobVector3 rot = GetWorldRotation();
 		ZobObject* parent = GetParent();
 		if (parent != p)
 		{
+			const Vector3 parentScale = p->GetPhysicComponent()->GetWorldScale();
+			if (parentScale.x == 0 || parentScale.y == 0 || parentScale.z == 0)
+			{
+				DirectZob::LogWarning("Cannot reparent %s under an object with zero world scale", GetName().c_str());
+				return;
+			}
+			const Transform worldTransform = m_physicComponent->GetWorldTransform();
+			const Vector3 worldScale = m_physicComponent->GetWorldScale();
 			if (parent->RemoveChildReference(this))
 			{
 				if (p->AddChildReference(this))
 				{
 					m_parent = p;
-					SetWorldPosition(pos.x, pos.y, pos.z);
-					SetWorldRotation(rot.x, rot.y, rot.z);
+					m_physicComponent->SetWorldTransform(worldTransform);
+					m_physicComponent->SetWorldScale(worldScale.x, worldScale.y, worldScale.z);
 				}
 				else
 				{

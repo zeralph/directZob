@@ -97,9 +97,7 @@ ZobComponent* ZobComponentFactory::CreateComponentInternal(ZobObject* zobObject,
 				zb = new Canon(zobObject);
 				break;
 			case eComponent_none:
-				zb = NULL;
-				//assert(1==0, "component type '%s' of object '%s' not found", ComponentName, zobObject->GetName());
-				assert(false);
+				DirectZob::LogError("Unknown component type '%s' on object '%s'", ComponentName, zobObject->GetName().c_str());
 				break;
 			default:
 				assert(false);
