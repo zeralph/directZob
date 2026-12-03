@@ -9,6 +9,7 @@
 #include "../DirectZobEngine/ZobObjects/ZobObject.h"
 #include "../DirectZobEngine/Managers/ZobObjectManager.h"
 #include "ZobEditorManager.h"
+#include <cmath>
 
 wxSize Inspector::sLabelSize = wxSize(140, 20);
 wxSize Inspector::sFloatSize = wxSize(100, 20);
@@ -30,7 +31,7 @@ bool Inspector::StringToFloat(const char* c, float& f)
 {
 	char* endptr;
 	float result = strtof(c, &endptr);
-	if (*endptr != '\0') {
+	if (endptr == c || *endptr != '\0' || !std::isfinite(result)) {
 		return false;
 	}
 	f = result;
@@ -55,6 +56,8 @@ void Inspector::Reload()
 void Inspector::Clear()
 {
 	m_dirty = true;
+	for (auto* control : m_controls)
+		control->Invalidate();
 	m_controls.clear();
 }
 
@@ -75,29 +78,32 @@ void Inspector::ThreadSafeUpdate()
 {
 	if (m_unset)
 	{
-		ZobObject* r = DirectZob::GetInstance()->GetZobObjectManager()->GetRootObject();
-		Set(r);
-		m_unset = false;
+		Set(static_cast<ZobObject*>(nullptr));
 	}
 }
 void Inspector::Unset(ZobObject* z)
 {
 	if (m_currentObject == z)
 	{
+		Clear();
 		m_unset = true;
 	}
 }
 void Inspector::Set(ZobObject* z)
 {
 	m_currentObject = z;
+	m_unset = false;
 	if (!z)
 	{
+		Clear();
+		delete m_panel;
+		m_panel = nullptr;
 		return;
 	}
 	m_dirty = true;
 	if (m_panel)
 	{
-		m_controls.clear();
+		Clear();
 		delete m_panel;
 	}
 	m_panel = new wxPanel(m_parentPanel);
@@ -135,7 +141,7 @@ void Inspector::Set(ZobVariablesExposer* vars)
 	m_dirty = true;
 	if (m_panel)
 	{
-		m_controls.clear();
+		Clear();
 		delete m_panel;
 	}
 	m_panel = new wxPanel(m_parentPanel);
@@ -206,9 +212,12 @@ void Inspector::AddVars(ZobVariablesExposer* vars, std::vector<wxStaticBoxSizer*
 				ZobBoolCtrl* f = new ZobBoolCtrl(w, b, m_panel);
 				m_controls.push_back(f);
 			}
-			else if (w->type == ZobVariablesExposer::eWrapperType_int)
+			else if (w->type == ZobVariablesExposer::eWrapperType_int ||
+				w->type == ZobVariablesExposer::eWrapperType_uint)
 			{
-				//panel->Controls->Add(gcnew ZobControlFloat(w));
+				wxBoxSizer* b = sizers->back();
+				ZobIntegerCtrl* f = new ZobIntegerCtrl(w, b, m_panel);
+				m_controls.push_back(f);
 			}
 			else if (w->type == ZobVariablesExposer::eWrapperType_startGroup)
 			{
@@ -231,7 +240,7 @@ void Inspector::AddVars(ZobVariablesExposer* vars, std::vector<wxStaticBoxSizer*
 			else if (w->type == ZobVariablesExposer::eWrapperType_zobEntity)
 			{
 				wxBoxSizer* b = sizers->back();
-				ZobEntityControl* f = new ZobEntityControl(w, b, m_panel);
+				ZobReferenceControl* f = new ZobReferenceControl(w, b, m_panel);
 				m_controls.push_back(f);
 			}
 			else if (w->type == ZobVariablesExposer::eWrapperType_zobColor)
@@ -239,10 +248,6 @@ void Inspector::AddVars(ZobVariablesExposer* vars, std::vector<wxStaticBoxSizer*
 				wxBoxSizer* b = sizers->back();
 				ZobColorControl* f = new ZobColorControl(w, b, m_panel);
 				m_controls.push_back(f);
-			}
-			else if (w->type == ZobVariablesExposer::eWrapperType_uint)
-			{
-				//panel->Controls->Add(gcnew ZobControlFloat(w));
 			}
 			else if (w->type == ZobVariablesExposer::eWrapperType_action)
 			{

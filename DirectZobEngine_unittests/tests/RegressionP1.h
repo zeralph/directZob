@@ -175,6 +175,12 @@ TEST_F(RegressionP1, ExposedValuesRoundTripAndCallbacks)
 	EXPECT_EQ(variables[4].type, ZobVariablesExposer::eWrapperType_ZobVector3);
 	EXPECT_EQ(variables[5].type, ZobVariablesExposer::eWrapperType_zobColor);
 	EXPECT_EQ(variables[6].type, ZobVariablesExposer::eWrapperType_zobEntity);
+	EXPECT_TRUE(variables[6].acceptsEntity(nullptr));
+	EXPECT_TRUE(variables[6].acceptsEntity(target));
+	auto* component = ZobComponentFactory::CreateComponent(target, "Rotator", false);
+	ASSERT_NE(component, nullptr);
+	EXPECT_FALSE(variables[6].acceptsEntity(component));
+	EXPECT_EQ(reference, target);
 	EXPECT_TRUE(variables[7].bReadOnly);
 	EXPECT_FALSE(variables[7].bSave);
 	TiXmlElement saved("Object");

@@ -25,8 +25,8 @@ public:
 	static void							LoadPack(std::string& path, std::string& file);
 	static void							SetWorkSpace(std::string path) { m_path = path; }
 	static void							LoadScene(std::string &path, std::string &file, DirectZobType::sceneLoadingCallback cb, bool fromArchive = false);
-	static void							SaveScene(std::string &path, std::string &file);
-	static void							SaveScene();
+	static bool							SaveScene(const std::string &path, const std::string &file);
+	static bool							SaveScene();
 	static bool							CanFastSave() { return m_path.length() > 0 && m_file.length() > 0; }
 	static void							NewScene(std::string workspace);
 	static void							UnloadScene();

@@ -32,6 +32,7 @@ void ZobVariablesExposer::wrapperData::Init()
 	strValue = "";
 	getEntity = nullptr;
 	setEntity = nullptr;
+	acceptsEntity = nullptr;
 	enumValues.clear();
 	enumNames.clear();
 }

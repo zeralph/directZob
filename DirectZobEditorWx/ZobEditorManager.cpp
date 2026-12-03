@@ -200,7 +200,7 @@ void ZobEditorManager::OnMouseClick(wxMouseEvent& event)
 			SetSelectedObject(z);
 		}
 	}
-	else
+	else if (!z)
 	{
 		SetSelectedObject(NULL);
 	}
@@ -716,7 +716,7 @@ void ZobEditorManager::OnNewScene()
 
 bool ZobEditorManager::SetSelectedObject(ZobObject* z)
 {
-	if (!z || z->IsEditorObject())
+	if (z && z->IsEditorObject())
 	{
 		return false;
 	}
@@ -732,10 +732,19 @@ bool ZobEditorManager::SetSelectedObject(ZobObject* z)
 	m_selectedObject = z;
 	if (z)
 	{
-		ShowGizmos();
 		m_gizmosNode->SetParent(z);
-		m_gizmosNode->SetLocalPosition(0, 0, 0);
-		m_gizmosNode->SetLocalRotation(0, 0, 0, false);
+		if (m_gizmosNode->GetParent() == z)
+		{
+			m_gizmosNode->SetLocalPosition(0, 0, 0);
+			m_gizmosNode->SetLocalRotation(0, 0, 0, false);
+			ShowGizmos();
+		}
+		else
+		{
+			HideGizmos();
+			m_gizmosNode->SetParent(m_editorRootNode);
+			DirectZob::LogWarning("Cannot display gizmos for %s", z->GetName().c_str());
+		}
 		ZobVariablesExposer* zvars = z->GetVariablesExposer();
 		MainWindowInterface::SetCurrentZobVariables(z);
 		ZobComponentMesh* zm = m_selectedObject->GetComponent<ZobComponentMesh>();
@@ -746,10 +755,31 @@ bool ZobEditorManager::SetSelectedObject(ZobObject* z)
 	}
 	else
 	{
+		m_modificatorData.Reset();
 		HideGizmos();
 		m_gizmosNode->SetParent(m_editorRootNode);
+		MainWindowInterface::SetCurrentZobVariables(static_cast<ZobObject*>(nullptr));
 	}
 	return true;
+}
+
+void ZobEditorManager::OnRemovingObject(ZobObject* object)
+{
+	for (auto* current = m_selectedObject; current; current = current->GetParent())
+	{
+		if (current == object)
+		{
+			MainWindowInterface::UnsetCurrentZobVariables(m_selectedObject);
+			m_selectedObject = nullptr;
+			m_modificatorData.Reset();
+			if (m_init)
+			{
+				HideGizmos();
+				m_gizmosNode->SetParent(m_editorRootNode);
+			}
+			break;
+		}
+	}
 }
 
 void ZobEditorManager::ScaleGizmos(float s)

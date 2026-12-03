@@ -113,14 +113,14 @@ void DirectZob::Unlock()
 	//g_render_mutex.unlock();
 }
 
-void DirectZob::SaveScene(std::string& path, std::string& file)
+bool DirectZob::SaveScene(const std::string& path, const std::string& file)
 {
-	SceneLoader::SaveScene(path, file);
+	return SceneLoader::SaveScene(path, file);
 }
 
-void DirectZob::SaveScene()
+bool DirectZob::SaveScene()
 {
-	SceneLoader::SaveScene();
+	return SceneLoader::SaveScene();
 }
 
 void DirectZob::NewScene(std::string workspace)

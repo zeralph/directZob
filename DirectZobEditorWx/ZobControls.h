@@ -14,6 +14,7 @@ class ZobControl : public wxPanel
 public:
 	ZobControl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p);
 	bool IsValid() { return m_vars && m_vars->ptr; }
+	void Invalidate() { m_vars = nullptr; }
 	virtual ~ZobControl();
 	virtual void UpdateFromEngine()=0;
 protected:
@@ -28,9 +29,23 @@ public:
 	~ZobFloatCtrl() override;
 	void UpdateFromEngine() override;
 	void OnInput(wxFocusEvent& event);
+	void OnEnter(wxCommandEvent& event);
 private:
+	void Commit();
 	wxTextCtrl* m_f;
 	float m_value;
+};
+
+class ZobIntegerCtrl : public ZobControl
+{
+public:
+	ZobIntegerCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p);
+	void UpdateFromEngine() override;
+	void OnInput(wxFocusEvent& event);
+	void OnEnter(wxCommandEvent& event);
+private:
+	void Commit();
+	wxTextCtrl* m_t;
 };
 
 class ZobVector3Ctrl : public ZobControl
@@ -42,10 +57,11 @@ public:
 	void OnInputX(wxFocusEvent& event);
 	void OnInputY(wxFocusEvent& event);
 	void OnInputZ(wxFocusEvent& event);
-	//void OnEnterX(wxCommandEvent& event);
-	//void OnEnterY(wxCommandEvent& event);
-	//void OnEnterZ(wxCommandEvent& event);
+	void OnEnterX(wxCommandEvent& event);
+	void OnEnterY(wxCommandEvent& event);
+	void OnEnterZ(wxCommandEvent& event);
 private:
+	void Commit(wxTextCtrl* text, float ZobVector3::* component, float& cached);
 	wxTextCtrl* m_tx;
 	wxTextCtrl* m_ty;
 	wxTextCtrl* m_tz;
@@ -72,7 +88,9 @@ public:
 	~ZobStringCtrl() override;
 	void UpdateFromEngine() override;
 	void OnInput(wxFocusEvent& event);
+	void OnEnter(wxCommandEvent& event);
 private:
+	void Commit();
 	wxTextCtrl* m_t;
 	std::string m_value;
 };
@@ -111,6 +129,18 @@ public:
 private:
 	wxTextCtrl* m_t;
 	ZobObject* m_entity;
+};
+
+class ZobReferenceControl : public ZobControl
+{
+public:
+	ZobReferenceControl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p);
+	void UpdateFromEngine() override;
+	void OnSelected(wxCommandEvent& event);
+private:
+	wxChoice* m_choice;
+	std::vector<zobId> m_ids;
+	std::vector<std::string> m_labels;
 };
 
 class ZobPathControl : public ZobControl

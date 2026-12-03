@@ -77,8 +77,8 @@ public :
 	void					LoadPack(std::string& path, std::string& file);
 	void					LoadZobObject(std::string& path, std::string& file);
 	void					Unload();
-	void					SaveScene(std::string& path, std::string& file);
-	void					SaveScene();
+	bool					SaveScene(const std::string& path, const std::string& file);
+	bool					SaveScene();
 	void					NewScene(std::string workspace);
 	bool					CanFastSave();
 	void					Exit();

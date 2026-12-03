@@ -39,6 +39,7 @@ public:
                                 MainWindowInterface(DirectZob * dz, ZobEditorManager* dze);
                                 ~MainWindowInterface() override;
     static MainWindowInterface* GetInstance() { return m_singleton; }
+    std::recursive_mutex&       GetEngineMutex() { return m_engineMutex; }
     static void                 OnNewScene();
     static void                 FlushLog();
     static void                 AddLog(const Events::event& e);
@@ -123,13 +124,15 @@ private:
     wxBitmap                    m_bitmapBuffer;
     wxFileConfig                m_config;
     wxTimer                     m_timer;
-    std::mutex                  m_engineMutex;
+    // Focus events may run synchronously while a UI operation holds this lock.
+    std::recursive_mutex        m_engineMutex;
     std::mutex                  m_frameMutex;
     std::condition_variable     m_frameCondition;
     std::thread                 m_renderThread;
     bool                        m_run = true;
     bool                        m_renderedAFrame = false;
     std::atomic<bool>           m_sceneLoadedPending{false};
+    std::atomic<bool>           m_treeRefreshPending{false};
     int                         m_renderWidth = 0;
     int                         m_renderHeight = 0;
     int                         m_frameWidth = 0;

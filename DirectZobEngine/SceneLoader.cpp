@@ -654,17 +654,24 @@ void SceneLoader::ParseXml(TiXmlDocument* doc, bool notify)
 	DirectZob::LogInfo("Scene loaded");
 }
 
-void SceneLoader::SaveScene()
+bool SceneLoader::SaveScene()
 {
 	if (CanFastSave())
 	{
-		SaveScene(m_path, m_file);
+		return SaveScene(m_path, m_file);
 	}
+	DirectZob::LogError("Cannot save scene: no save path is set");
+	return false;
 }
 
-void SceneLoader::SaveScene(std::string &path, std::string &file)
+bool SceneLoader::SaveScene(const std::string &path, const std::string &file)
 {
 	DirectZob::LogInfo("Saving scene to %s/%s", path.c_str(), file.c_str());
+	if (path.empty() || file.empty())
+	{
+		DirectZob::LogError("Cannot save scene: the directory or filename is empty");
+		return false;
+	}
 
 	ZobPhysicsEngine* zp = DirectZob::GetInstance()->GetPhysicsEngine();
 	std::string a;
@@ -672,28 +679,32 @@ void SceneLoader::SaveScene(std::string &path, std::string &file)
 	if (zp->HasRigiBodyCollision(a,b))
 	{
 		DirectZob::LogError("Dynamic rigidbody of '%s' is in collision with '%s'.\nRigid bodies cannot collide with an object in a save.\n Saving abort", a.c_str(), b.c_str());
-		return;
+		return false;
 	}
 
-	std::string fullPath;
-	m_file = file;
-	m_path = path;
-	ZobFilePath::NormalizePath(m_path);
-	fullPath = path + file;
+	std::string savePath = path;
+	const std::string saveFile = file;
+	ZobFilePath::NormalizePath(savePath);
+	const std::string previousPath = m_path;
+	m_path = savePath;
+	const std::string fullPath = savePath + saveFile;
 	TiXmlDocument doc(XML_ELEMENT_SCENE);
 	if (!BuildSceneDocument(doc))
 	{
-		DirectZob::LogError("Error saving objects in scene : ", doc.ErrorDesc());
+		DirectZob::LogError("Error saving objects in scene: %s", doc.ErrorDesc());
 	}
 	else if (!doc.SaveFile(fullPath.c_str()))
 	{
-		DirectZob::LogError("Error saving scene : ", doc.ErrorDesc());
+		DirectZob::LogError("Error saving scene '%s': %s", fullPath.c_str(), doc.ErrorDesc());
 	}
 	else
 	{
+		m_file = saveFile;
 		DirectZob::LogInfo("Scene saved");
+		return true;
 	}
-	//delete root;
+	m_path = previousPath;
+	return false;
 }
 
 bool SceneLoader::BuildSceneDocument(TiXmlDocument& doc)

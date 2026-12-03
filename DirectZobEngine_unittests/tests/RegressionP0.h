@@ -259,6 +259,25 @@ TEST_F(RegressionP0, SceneSaveAndReloadPreservesHierarchyAndResources)
 	EXPECT_FLOAT_EQ(DirectZob::GetInstance()->GetLightManager()->GetLight("SceneLight")->GetIntensity(), 2.0f);
 }
 
+TEST_F(RegressionP0, FailedSaveAsKeepsPreviousFastSaveTarget)
+{
+	Load("scene.dzs");
+	auto* parent = Objects()->GetZobObject("Parent");
+	ASSERT_NE(parent, nullptr);
+	parent->SetLocalPosition(4, 5, 6);
+	const std::string destination = directory.string();
+	ASSERT_TRUE(SceneLoader::SaveScene(destination, "saved.dzs"));
+	ASSERT_TRUE(std::filesystem::is_regular_file(directory / "saved.dzs"));
+	EXPECT_FALSE(SceneLoader::SaveScene((directory / "missing").string(), "failed.dzs"));
+	EXPECT_EQ(SceneLoader::GetResourcePath(), Path());
+	parent->SetLocalPosition(7, 8, 9);
+	ASSERT_TRUE(SceneLoader::SaveScene());
+	Load("saved.dzs");
+	parent = Objects()->GetZobObject("Parent");
+	ASSERT_NE(parent, nullptr);
+	EXPECT_EQ(parent->GetLocalPosition(), ZobVector3(7, 8, 9));
+}
+
 TEST_F(RegressionP0, SaveImmediatelyAfterWorldAxisAndMatrixTransforms)
 {
 	Load("scene.dzs");

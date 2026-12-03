@@ -71,6 +71,7 @@ public:
 		std::string strType;
 		ZobEntity* (*getEntity)(void*);
 		bool (*setEntity)(void*, ZobEntity*);
+		bool (*acceptsEntity)(ZobEntity*);
 	};
 
 	ZobVariablesExposer(zobId id);
@@ -143,6 +144,10 @@ public:
 		w.getEntity = [](void* value) -> ZobEntity*
 		{
 			return *static_cast<T*>(value);
+		};
+		w.acceptsEntity = [](ZobEntity* entity) -> bool
+		{
+			return !entity || dynamic_cast<typename std::remove_pointer<T>::type*>(entity) != nullptr;
 		};
 		w.setEntity = [](void* value, ZobEntity* entity) -> bool
 		{

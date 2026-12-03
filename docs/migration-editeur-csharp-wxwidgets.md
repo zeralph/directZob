@@ -2,7 +2,8 @@
 
 ## Périmètre et méthode
 
-Inventaire établi par lecture du code le 1er décembre 2026. La comparaison
+Inventaire établi par lecture du code le 1er décembre 2026 et actualisé après
+les tests P0 et P1. La comparaison
 couvre l'interface WinForms de [`DirectZobEditor/`](../DirectZobEditor/), ses
 wrappers C++/CLI dans [`DirectZobEngine/Wrappers/`](../DirectZobEngine/Wrappers/)
 et l'éditeur [`DirectZobEditorWx/`](../DirectZobEditorWx/). Les contrôles et
@@ -36,10 +37,14 @@ Statuts utilisés :
   `.xml` et `.dzs`, initialise les dialogues dans le workspace, maintient le
   titre et le chemin, et propose une sauvegarde rapide ou sous un autre nom.
   wxWidgets propose nouveau/ouvrir/sauvegarder/sauvegarder sous, mais les
-  dialogues ne proposent que `.dzs`, et `OnSaveAs` ajoute `\\` au chemin. Le
-  moteur concatène ensuite chemin et nom : la sauvegarde doit être vérifiée et
-  rendue portable sur macOS et Linux. Vérifier également l'écrasement, le
-  workspace et la sauvegarde rapide après ouverture ou sauvegarde sous.
+  dialogues ne proposent que `.dzs`. La sauvegarde normalise désormais le chemin,
+  signale un échec et conserve la cible précédente de sauvegarde rapide ; ces
+  cas sont testés sur macOS. La copie des ressources vers un autre dossier reste
+  à implémenter : elle doit inclure les ressources directes et les dépendances
+  OBJ/MTL/textures, demander confirmation avant écrasement et bloquer
+  explicitement les formats à dépendances non pris en charge. En attendant,
+  l'éditeur refuse ce changement de dossier si la scène référence des ressources.
+  Vérifier l'écrasement, le workspace et les dialogues sur macOS et Linux.
   Sources : [C#](../DirectZobEditor/DirectZobEditorForm.cs#L303),
   [wxWidgets](../DirectZobEditorWx/MainWindowInterface.cpp#L620),
   [sauvegarde moteur](../DirectZobEngine/SceneLoader.cpp#L383).
@@ -68,10 +73,11 @@ Statuts utilisés :
 
 ### Hiérarchie et composants
 
-- [ ] **Absent — supprimer l'objet sélectionné.** Le menu C# supprime l'objet
-  et réactualise l'arbre ; le gestionnaire wxWidgets est entièrement commenté.
-  Préserver la sélection, la hiérarchie, les composants et la sécurité de
-  l'inspecteur après suppression.
+- [ ] **Partiel — supprimer l'objet sélectionné.** Le menu wxWidgets supprime
+  désormais le sous-arbre sélectionné, protège la racine et nettoie la sélection
+  et l'inspecteur. Un test d'interface macOS couvre aussi la suppression
+  externe d'un parent ; le parcours a été vérifié visuellement sur macOS et
+  reste à valider sous Linux.
   Sources : [C++/CLI](../DirectZobEngine/Wrappers/ZobObjectManagerWrapper.cpp#L111),
   [wxWidgets](../DirectZobEditorWx/MainWindowInterface.cpp#L719).
 
@@ -85,10 +91,10 @@ Statuts utilisés :
 
 - [ ] **Partiel — menu contextuel sur le bon objet et désélection.** En C#, le
   clic droit sélectionne l'objet avant d'afficher le menu, et une sélection
-  nulle est acceptée. Dans wxWidgets, le clic droit bloque les événements de
-  l'arbre pendant la sélection, tandis que les actions utilisent l'objet mémorisé
-  par le gestionnaire ; `SetSelectedObject(NULL)` retourne immédiatement.
-  Vérifier et synchroniser l'objet ciblé, l'inspecteur et les gizmos.
+  nulle est acceptée. Dans wxWidgets, le clic droit synchronise désormais
+  l'objet ciblé avec le gestionnaire et la désélection vide l'inspecteur et
+  masque les gizmos. Le parcours a été vérifié visuellement sur macOS ; il
+  reste à valider sous Linux.
   Sources : [C++/CLI](../DirectZobEngine/Wrappers/ZobObjectManagerWrapper.cpp#L304),
   [clic droit wxWidgets](../DirectZobEditorWx/MainWindowInterface.cpp#L691),
   [sélection wxWidgets](../DirectZobEditorWx/ZobEditorManager.cpp#L686).
@@ -114,23 +120,23 @@ Statuts utilisés :
 
 ### Inspecteurs et propriétés
 
-- [ ] **Absent — champs entiers `int` et `uint`.** L'ancien inspecteur crée
-  des contrôles numériques ; wxWidgets ignore ces types. Cela concerne notamment
+- [ ] **Partiel — champs entiers `int` et `uint`.** L'ancien inspecteur crée
+  des contrôles numériques ; wxWidgets en propose désormais pour ces types. Cela concerne notamment
   `Downscale`, la hauteur et le nombre de rasterizers, les triangles dessinés et
   les statistiques de mesh. Préserver le type, les valeurs, le caractère
-  modifiable ou non et les callbacks ; le chemin C# des `uint` mérite lui aussi
-  validation.
+  modifiable ou non et les callbacks. Des tests d'interface couvrent les limites
+  et valeurs invalides sur macOS ; la validation Linux reste à faire.
   Sources : [C++/CLI](../DirectZobEngine/Wrappers/ZobUserControls/ZobUserControls.cpp#L148),
   [wxWidgets](../DirectZobEditorWx/Inspector.cpp#L210),
   [exemples moteur](../DirectZobEngine/Rendering/Engine.cpp#L213).
 
 - [ ] **Partiel — références vers les entités.** L'ancien contrôle affiche le
   nom et ouvre une liste filtrée par type ; ses boutons de sélection ne sont
-  toutefois pas reliés dans le code examiné. Le contrôle wxWidgets traite
-  `zobEntity` comme un identifiant numérique, sans dialogue ni liaison de
-  modification. Il faut définir et valider un véritable choix de référence,
-  notamment pour les roues du composant voiture, sans supposer que le parcours
-  C# était complet.
+  toutefois pas reliés dans le code examiné. wxWidgets propose maintenant les
+  entités compatibles, avec une
+  option de désélection et un contrôle de type avant affectation. Le parcours
+  a été testé automatiquement et visuellement sur macOS ; la validation Linux
+  reste à faire, sans supposer que le parcours C# était complet.
   Sources : [C++/CLI](../DirectZobEngine/Wrappers/ZobUserControls/ZobUserControls.cpp#L866),
   [wxWidgets](../DirectZobEditorWx/ZobControls.cpp#L420),
   [références voiture](../DirectZobEngine/Components/ZobComponentCar.cpp#L46).
@@ -145,10 +151,13 @@ Statuts utilisés :
 
 - [ ] **Partiel — respect du mode lecture seule et des callbacks.** Les
   contrôles C# utilisent notamment `bReadOnly` et les callbacks des chaînes,
-  nombres, vecteurs et booléens ; plusieurs contrôles wxWidgets n'appliquent
-  pas `bReadOnly`, et `ZobStringCtrl::OnInput` ne déclenche pas le callback.
-  Contrôler aussi le rafraîchissement pendant la saisie et la validation des
-  valeurs, dans les inspecteurs objet, scène et moteur.
+  nombres, vecteurs et booléens. Les contrôles wxWidgets concernés respectent
+  désormais `bReadOnly` et les chaînes déclenchent leur callback. Les champs
+  texte valident maintenant aussi avec Entrée ; les flottants non finis ou
+  invalides sont refusés. Les tests d'interface macOS couvrent notamment les
+  transformations, mais la validation visuelle et le rafraîchissement pendant
+  la saisie restent à vérifier, ainsi que les inspecteurs objet, scène et moteur
+  sous Linux.
   Sources : [C++/CLI](../DirectZobEngine/Wrappers/ZobUserControls/ZobUserControls.cpp#L215),
   [wxWidgets](../DirectZobEditorWx/ZobControls.cpp#L280),
   [autres contrôles](../DirectZobEditorWx/ZobControls.cpp#L31).
@@ -163,9 +172,10 @@ Statuts utilisés :
 
 - [ ] **À vérifier — énumérations.** Les deux éditeurs proposent des choix
   simples, mais C# retrouve la sélection initiale à partir de `enumValues` ;
-  wxWidgets utilise directement la valeur comme indice, puis utilise
-  `enumValues` lors de la modification. Tester les valeurs non contiguës, le
-  rafraîchissement et la lecture seule.
+  wxWidgets utilise désormais `enumValues` pour la sélection initiale et
+  respecte la lecture seule. Les métadonnées et la sérialisation des valeurs
+  non contiguës sont testées sur macOS et Linux ; le rafraîchissement du
+  contrôle et son parcours complet restent à valider dans l'interface.
   Sources : [C++/CLI](../DirectZobEngine/Wrappers/ZobUserControls/ZobUserControls.cpp#L789),
   [wxWidgets](../DirectZobEditorWx/ZobControls.cpp#L230).
 
@@ -216,12 +226,11 @@ Statuts utilisés :
   [wxWidgets](../DirectZobEditorWx/MainWindowInterface.cpp#L266),
   [navigation wxWidgets](../DirectZobEditorWx/ZobEditorManager.cpp#L516).
 
-- [ ] **À vérifier — Play, Pause, Stop et restauration.** Les deux éditeurs
-  commandent la physique. C# sauvegarde/restaure les transformations ; wxWidgets
-  sauvegarde/restaure les variables des entités et laisse la suppression des
-  entités créées pendant l'exécution en commentaire. Vérifier pause/reprise,
-  restauration des transformations et propriétés, ainsi que les objets créés
-  ou supprimés pendant la simulation.
+- [x] **Play, Pause, Stop et restauration.** wxWidgets utilise un instantané
+  mémoire de la scène, et restaure notamment les transformations, propriétés et
+  objets créés ou supprimés pendant la simulation. Le parcours des boutons est
+  automatisé sur macOS et Linux avec affichage virtuel ; il a également été
+  vérifié visuellement sur macOS.
   Sources : [C#](../DirectZobEditor/DirectZobEditorForm.cs#L586),
   [wxWidgets](../DirectZobEditorWx/MainWindowInterface.cpp#L220),
   [état wxWidgets](../DirectZobEditorWx/ZobEditorManager.cpp#L47).
@@ -302,7 +311,7 @@ deux côtés, mais la lecture ne prouve pas l'équivalence ou la fiabilité.
   traitement de leurs descendants et composants.
 - [ ] Charger et exporter un asset, importer un mesh, puis vérifier les chemins
   et ressources après déplacement du workspace.
-- [ ] Exécuter une scène, mettre en pause, reprendre et arrêter ; comparer l'état
+- [x] Exécuter une scène, mettre en pause, reprendre et arrêter ; comparer l'état
   sauvegardé avant et après simulation.
 
 ## Éléments déjà incomplets dans l'ancien éditeur

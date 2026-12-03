@@ -100,6 +100,7 @@ public:
 	void				UpdateGizmos();
 	bool				SetSelectedObject(ZobObject* z);
 	ZobObject*			GetSelectedObject() { return m_selectedObject; }
+	void				OnRemovingObject(ZobObject* object);
 	void				SetLastMouseEvent(wxMouseEvent& e);
 	void				OnMouseDown(wxMouseEvent& event);
 	void				OnMouseUp(wxMouseEvent& event);
