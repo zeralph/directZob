@@ -8,6 +8,7 @@
 #include <wx/fileconf.h>
 #include <wx/log.h>
 #include <wx/msgdlg.h>
+#include <wx/textentry.h>
 #include <wx/thread.h>
 #include <filesystem>
 #include "MainWindowInterface.h"
@@ -23,6 +24,7 @@
 #include "../DirectZobEngine/SceneLoader.h"
 #include "../DirectZobEngine/Misc/ZobVariablesExposer.h"
 #include "Inspector.h"
+#include "ZobControls.h"
 
 
 MainWindowInterface* MainWindowInterface::m_singleton = NULL;
@@ -39,6 +41,15 @@ MainWindowInterface::MainWindowInterface(DirectZob* dz, ZobEditorManager* dze) :
     m_EngineInspector->Set(DirectZob::GetInstance()->GetEngine()->GetVariablesExposer());
     m_SceneInspector = new Inspector(m_panelScene);
     m_SceneInspector->Set(DirectZob::GetInstance()->GetLightManager()->GetVariablesExposer());
+
+    auto* editMenu = new wxMenu();
+    m_undoItem = editMenu->Append(wxID_UNDO, _("Undo"));
+    m_redoItem = editMenu->Append(wxID_REDO, _("Redo"));
+    m_menubar1->Insert(1, editMenu, _("Edit"));
+    Bind(wxEVT_MENU, &MainWindowInterface::OnUndo, this, wxID_UNDO);
+    Bind(wxEVT_MENU, &MainWindowInterface::OnRedo, this, wxID_REDO);
+    m_renderPanel->Bind(wxEVT_MOUSE_CAPTURE_LOST, &MainWindowInterface::OnMouseCaptureLost, this);
+    UpdateHistoryMenu();
 
     int l = ZobComponentFactory::eComponentType::__eComponent_MAX__;
     for (int i = 0; i < l; i++)
@@ -66,6 +77,7 @@ MainWindowInterface::MainWindowInterface(DirectZob* dz, ZobEditorManager* dze) :
 }
 void MainWindowInterface::OnRemoveZobObject(ZobObject* z)
 {
+    m_singleton->OnUnrecordedChange();
     m_singleton->m_editor->OnRemovingObject(z);
     m_singleton->m_treeRefreshPending = true;
 }
@@ -123,7 +135,11 @@ void MainWindowInterface::OnAddComponent(wxCommandEvent& event)
     {
         wxMenu* mi = (wxMenu*)event.GetEventObject();
         std::string s = std::string(mi->GetLabel(id).c_str());
+        ZobObject* selected = m_editor->GetSelectedObject();
+        const size_t componentCount = selected ? selected->GetComponents()->size() : 0;
         m_editor->AddComponent(s);
+        if (selected && selected->GetComponents()->size() != componentCount)
+            OnUnrecordedChange();
         ZobObject* z = m_editor->GetSelectedObject();
         m_singleton->m_currentZobObjectInspector->Set(z);
     }
@@ -151,6 +167,7 @@ void MainWindowInterface::OnTimer(wxTimerEvent& event)
         if (m_treeRefreshPending.exchange(false))
             RefreshObjectTree();
         m_editor->UpdateInterface();
+        UpdateHistoryMenu();
     }
     m_frameCondition.notify_one();
 }
@@ -283,6 +300,9 @@ void MainWindowInterface::OnNewScene()
 void MainWindowInterface::OnPlay(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    m_editor->FinishObjectMove();
+    if (m_renderPanel->HasCapture())
+        m_renderPanel->ReleaseMouse();
     if (!m_editor->OnPlay())
         return;
     m_Pause->SetValue(0);
@@ -436,7 +456,7 @@ void MainWindowInterface::OnStartDrag(wxTreeEvent& event)
         zobTreeItemData* data = static_cast<zobTreeItemData*>(m_treeNode->GetItemData(item));
         m_dragSource = data ? data->zobIdStr : "";
         ZobObject* source = ZobEntity::GetEntity<ZobObject>(ZobEntity::ZobIdFromString(m_dragSource));
-        if (source && !source->IsEditorObject())
+        if (source && source->GetParent() && !source->IsEditorObject())
         {
             event.Allow();
         }
@@ -459,10 +479,16 @@ void MainWindowInterface::OnEndDrag(wxTreeEvent& event)
         {
             ZobObject* source = ZobEntity::GetEntity<ZobObject>(ZobEntity::ZobIdFromString(m_dragSource));
             ZobObject* newParent = ZobEntity::GetEntity<ZobObject>(ZobEntity::ZobIdFromString(dragTo));
-            if (newParent && !newParent->IsEditorObject())
+            if (source && source->GetParent() && newParent && !newParent->IsEditorObject())
             {
+                auto* previousParent = source->GetParent();
+                const auto before = !m_editor->IsSimulationSession()
+                    ? m_history.CaptureParent(source->GetIdValue(), newParent->GetIdValue()) : std::nullopt;
                 DirectZob::GetInstance()->GetZobObjectManager()->Reparent(source, newParent);
-                DirectZob::LogInfo("Re-parented '%s' under '%s'", source->GetName().c_str(), newParent->GetName().c_str());
+                const bool changed = source->GetParent() != previousParent;
+                EndPropertyEdit(before, changed);
+                if (changed)
+                    DirectZob::LogInfo("Re-parented '%s' under '%s'", source->GetName().c_str(), newParent->GetName().c_str());
                 RefreshObjectTree();
             }
         }
@@ -568,6 +594,93 @@ void MainWindowInterface::UpdateControls()
 {
     m_singleton->m_currentZobObjectInspector->UpdateControls();
     m_singleton->m_EngineInspector->UpdateControls();
+    m_singleton->m_SceneInspector->UpdateControls();
+}
+
+std::optional<EditorHistory::Property> MainWindowInterface::BeginPropertyEdit(
+    const ZobVariablesExposer::wrapperData& variable)
+{
+    if (m_editor->IsSimulationSession())
+        return std::nullopt;
+    if (variable.callback == &ZobObject::ReloadVariablesFromLocalData ||
+        variable.callback == &ZobObject::ReloadVariablesFromWorldData)
+        return m_history.CaptureTransform(variable.id);
+    return m_history.Capture(variable);
+}
+
+std::optional<EditorHistory::Property> MainWindowInterface::BeginTransformEdit(zobId id)
+{
+    return m_editor->IsSimulationSession() ? std::nullopt : m_history.CaptureTransform(id);
+}
+
+void MainWindowInterface::EndPropertyEdit(const std::optional<EditorHistory::Property>& before, bool changed)
+{
+    if (m_editor->IsSimulationSession() || !changed)
+        return;
+    if (before)
+        m_history.Record(*before);
+    else
+        OnUnrecordedChange();
+}
+
+void MainWindowInterface::OnUnrecordedChange()
+{
+    if (!m_editor->IsSimulationSession() && (m_history.CanUndo() || m_history.CanRedo()))
+    {
+        m_history.Clear();
+        DirectZob::LogWarning("Undo history cleared after an unsupported edit");
+    }
+}
+
+void MainWindowInterface::UpdateHistoryMenu()
+{
+    const bool enabled = !m_editor->IsSimulationSession() && !m_editor->IsMovingObject();
+    m_undoItem->Enable(enabled && m_history.CanUndo());
+    m_redoItem->Enable(enabled && m_history.CanRedo());
+}
+
+void MainWindowInterface::OnUndo(wxCommandEvent&)
+{
+    if (auto* input = dynamic_cast<wxTextEntry*>(wxWindow::FindFocus()); input && input->IsEditable())
+        m_renderPanel->SetFocus();
+    bool failed = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        if (!m_editor->IsSimulationSession() && !m_editor->IsMovingObject() && m_history.CanUndo())
+        {
+            failed = !m_history.Undo();
+            if (!failed)
+            {
+                UpdateControls();
+                RefreshObjectTree();
+            }
+        }
+        UpdateHistoryMenu();
+    }
+    if (failed)
+        wxMessageBox(_("Could not undo this edit. Check the engine output."), _("Undo failed"), wxOK | wxICON_ERROR, this);
+}
+
+void MainWindowInterface::OnRedo(wxCommandEvent&)
+{
+    if (auto* input = dynamic_cast<wxTextEntry*>(wxWindow::FindFocus()); input && input->IsEditable())
+        m_renderPanel->SetFocus();
+    bool failed = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        if (!m_editor->IsSimulationSession() && !m_editor->IsMovingObject() && m_history.CanRedo())
+        {
+            failed = !m_history.Redo();
+            if (!failed)
+            {
+                UpdateControls();
+                RefreshObjectTree();
+            }
+        }
+        UpdateHistoryMenu();
+    }
+    if (failed)
+        wxMessageBox(_("Could not redo this edit. Check the engine output."), _("Redo failed"), wxOK | wxICON_ERROR, this);
 }
 
 void MainWindowInterface::OnMouseClick(wxMouseEvent& event)
@@ -578,6 +691,25 @@ void MainWindowInterface::OnMouseClick(wxMouseEvent& event)
 
 void MainWindowInterface::OnKeyDown(wxKeyEvent& event)
 {
+    const bool shortcut = event.ControlDown() || event.MetaDown();
+    const int key = event.GetKeyCode();
+    if (shortcut && !event.AltDown() && (key == 'Z' || key == 'Y'))
+    {
+        const bool redo = key == 'Y' || (key == 'Z' && event.ShiftDown());
+        auto* inspectorInput = dynamic_cast<InspectorTextCtrl*>(wxWindow::FindFocus());
+        auto* input = dynamic_cast<wxTextEntry*>(wxWindow::FindFocus());
+        if (input && input->IsEditable() && (!inspectorInput || inspectorInput->UseNativeHistory(redo)))
+        {
+            event.Skip();
+            return;
+        }
+        wxCommandEvent command;
+        if (redo)
+            OnRedo(command);
+        else
+            OnUndo(command);
+        return;
+    }
     bool handled = false;
     if (wxGetKeyState(WXK_CONTROL))
     {
@@ -686,6 +818,8 @@ void MainWindowInterface::OnMouseDown(wxMouseEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     m_editor->OnMouseDown(event);
+    if (event.LeftDown() && m_editor->IsMovingObject() && !m_renderPanel->HasCapture())
+        m_renderPanel->CaptureMouse();
     //m_mouseDx = event.GetX();
     //m_mouseDy = event.GetY();
     //DirectZob::LogError("-> %f, %f", m_mouseDx, m_mouseDy);
@@ -696,11 +830,20 @@ void MainWindowInterface::OnMouseUp(wxMouseEvent& event)
     {
         std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
         m_editor->OnMouseUp(event);
+        if (m_renderPanel->HasCapture())
+            m_renderPanel->ReleaseMouse();
     }
     if(event.ButtonUp(wxMouseButton::wxMOUSE_BTN_RIGHT))
     {
         m_renderPanel->PopupMenu(m_treeMenu, wxDefaultPosition);
     }
+}
+
+void MainWindowInterface::OnMouseCaptureLost(wxMouseCaptureLostEvent& event)
+{
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    m_editor->FinishObjectMove();
+    event.Skip();
 }
 
 void MainWindowInterface::OnMotion(wxMouseEvent& event)
@@ -713,6 +856,9 @@ void MainWindowInterface::OnMotion(wxMouseEvent& event)
 void MainWindowInterface::OnNew(wxCommandEvent& event) 
 { 
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_renderPanel->HasCapture())
+        m_renderPanel->ReleaseMouse();
+    m_history.Clear();
     {
         std::lock_guard<std::mutex> frameLock(m_frameMutex);
         m_sceneLoadedPending = false;
@@ -736,6 +882,9 @@ void MainWindowInterface::OnOpen(wxCommandEvent& event)
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    if (m_renderPanel->HasCapture())
+        m_renderPanel->ReleaseMouse();
+    m_history.Clear();
     {
         std::lock_guard<std::mutex> frameLock(m_frameMutex);
         m_sceneLoadedPending = false;
@@ -813,24 +962,28 @@ void MainWindowInterface::OnGizmosGrid(wxCommandEvent& event)
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->ShowGrid();
     DirectZob::GetInstance()->GetEngine()->ShowGrid(!b);
+    OnUnrecordedChange();
 }
 void MainWindowInterface::OnGizmosText(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->ShowText();
     DirectZob::GetInstance()->GetEngine()->ShowText(!b);
+    OnUnrecordedChange();
 }
 void MainWindowInterface::OnGizmosPhysics(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->DrawPhysyicsGizmos();
     DirectZob::GetInstance()->GetEngine()->DrawPhysyicsGizmos(!b);
+    OnUnrecordedChange();
 }
 void MainWindowInterface::OnGizmosObjects(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     bool b = DirectZob::GetInstance()->GetEngine()->DrawZobObjectGizmos();
     DirectZob::GetInstance()->GetEngine()->DrawZobObjectGizmos(!b);
+    OnUnrecordedChange();
 }
 
 void MainWindowInterface::OnTreeRightClick(wxTreeEvent& event)
@@ -867,6 +1020,7 @@ void MainWindowInterface::OnMenuAddObject(wxCommandEvent& event)
 {   
     //m_newObjectDialog
     m_editor->AddObject();
+    std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     RefreshObjectTree();
 }
 void MainWindowInterface::OnTreeMenuRemove(wxCommandEvent& event)
@@ -890,13 +1044,21 @@ void MainWindowInterface::OnTreeMenuZoom(wxCommandEvent& event)
 void MainWindowInterface::OnTreeMenuDuplicate(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const size_t count = ZobEntity::GetAllEntities().size();
     m_editor->Duplicate();
+    if (ZobEntity::GetAllEntities().size() != count)
+        OnUnrecordedChange();
     RefreshObjectTree();
 }
 void MainWindowInterface::OnTreeMenuShowHide(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    auto* selected = m_editor->GetSelectedObject();
+    const bool visible = selected && selected->IsVisible();
+    const auto before = selected && !m_editor->IsSimulationSession()
+        ? m_history.CaptureVisibility(selected->GetIdValue()) : std::nullopt;
     m_editor->ShowHide();
+    EndPropertyEdit(before, selected && selected->IsVisible() != visible);
 }
 void MainWindowInterface::OnMenuAddMesh(wxCommandEvent& event)
 {
@@ -908,7 +1070,10 @@ void MainWindowInterface::OnMenuAddMesh(wxCommandEvent& event)
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const size_t count = ZobEntity::GetAllEntities().size();
     m_editor->LoadMesh(p, f);
+    if (ZobEntity::GetAllEntities().size() != count)
+        OnUnrecordedChange();
     RefreshObjectTree();
 }
 void MainWindowInterface::OnMenuAddSprite(wxCommandEvent& event)
@@ -925,18 +1090,27 @@ void MainWindowInterface::OnMenuAddAsset(wxCommandEvent& event)
     std::string p = std::string(openFileDialog.GetDirectory().mb_str());
     std::string f = std::string(openFileDialog.GetFilename().mb_str());
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const size_t count = ZobEntity::GetAllEntities().size();
     m_editor->LoadAsset(p, f);
+    if (ZobEntity::GetAllEntities().size() != count)
+        OnUnrecordedChange();
     RefreshObjectTree();
 }
 void MainWindowInterface::OnMenuAddLight(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const size_t count = ZobEntity::GetAllEntities().size();
     m_editor->CreateLight();
+    if (ZobEntity::GetAllEntities().size() != count)
+        OnUnrecordedChange();
     RefreshObjectTree();
 }
 void MainWindowInterface::OnMenuAddCamera(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+    const size_t count = ZobEntity::GetAllEntities().size();
     m_editor->CreateCamera();
+    if (ZobEntity::GetAllEntities().size() != count)
+        OnUnrecordedChange();
     RefreshObjectTree();
 }

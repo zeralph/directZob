@@ -256,6 +256,7 @@ if(DIRECTZOB_BUILD_EDITOR)
         DirectZobEditorWx/MainWindow.cpp
         DirectZobEditorWx/MainWindowInterface.cpp
         DirectZobEditorWx/ZobEditorManager.cpp
+        DirectZobEditorWx/EditorHistory.cpp
         DirectZobEditorWx/Inspector.cpp
         DirectZobEditorWx/ZobControls.cpp
         DirectZobEditorWx/Dialogs.cpp

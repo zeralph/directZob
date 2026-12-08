@@ -1,6 +1,7 @@
 #pragma once
 #include <wx/event.h>
 #include <memory>
+#include "EditorHistory.h"
 #include "../DirectZobEngine/DirectZob.h"
 #include "../DirectZobEngine/Managers/CameraManager.h"
 #include "../DirectZobEngine/SceneLoader.h"
@@ -104,6 +105,8 @@ public:
 	void				SetLastMouseEvent(wxMouseEvent& e);
 	void				OnMouseDown(wxMouseEvent& event);
 	void				OnMouseUp(wxMouseEvent& event);
+	void				FinishObjectMove();
+	bool				IsMovingObject() const { return m_modificatorData.m_moveObject; }
 	void				OnMouseClick(wxMouseEvent& event);
 	void				OnKeyDown(wxKeyEvent& event);
 	void				SetObjectModificator(eGizmoModificatorType type, eGizmoModificatorSpace space);
@@ -120,9 +123,11 @@ public:
 	void				SaveAsAsset(std::string& p, std::string& f);
 	bool				OnPlay();
 	bool				OnStop();
+	bool				IsSimulationSession() const { return m_playSnapshot != nullptr; }
 
 private:
-
+	friend class EditorP0TestWindow;
+	void				BeginObjectMove();
 	void				UpdateView();
 	void				UpdateMoveObject();
 	void				UpdateGizmoSelection(ZobObject* z);
@@ -131,6 +136,8 @@ private:
 	void				HideGizmos();
 	void				ScaleGizmos(float s);
 	ModificatorData		m_modificatorData;
+	std::optional<EditorHistory::Property> m_gizmoBefore;
+	bool				m_gizmoChanged = false;
 	wxMouseEvent		m_lastMouseEvent;
 	wxKeyEvent			m_lastKeyEvent;
 	ZobObject*			m_selectedObject;

@@ -120,6 +120,41 @@ Statuts utilisés :
 
 ### Inspecteurs et propriétés
 
+- [ ] **En cours — annuler et rétablir les modifications.** Un historique
+  provisoire couvre les propriétés de l'inspecteur, avec leurs callbacks, et
+  propose les raccourcis Ctrl-Z/Ctrl-Y ainsi que Cmd-Z/Cmd-Maj-Z. Il est limité
+  à 100 actions et à un budget de 64 Mio pour les entrées et leurs allocations
+  de chaînes et de tableaux (hors frais internes de l'allocateur). Les actions non prises en
+  charge effacent actuellement l'historique avec avertissement. La translation
+  et la rotation par gizmo sont enregistrées par glissement ; les transformations
+  de l'inspecteur et du gizmo conservent position, quaternion et échelle. Les
+  tests macOS couvrent leurs enchaînements, une interruption de glissement ainsi
+  qu'une rotation et un reparentage après Play/Stop. Le glissement de gizmo a
+  aussi été vérifié visuellement sur macOS. La
+  saisie non validée garde l'undo texte natif ; après validation par Entrée,
+  le raccourci cible l'historique de scène même si le champ conserve le focus. La
+  visibilité et le changement de parent sont enregistrés avec les états des
+  meshes, les transformations et l'ordre des enfants concernés ; leur validation
+  visuelle sur macOS a été confirmée, mais Linux reste à vérifier. La création,
+  la suppression, la duplication et
+  les composants restent à intégrer. La fidélité générale après Play/Stop reste
+  à valider ; ne pas considérer cette étape comme terminée.
+  Dans l'éditeur, le raccourci moteur associé à la touche physique W (Z sur
+  certains claviers AZERTY) ne bascule plus le wireframe ; F5 reste disponible.
+  Sources : [historique](../DirectZobEditorWx/EditorHistory.cpp),
+  [interface](../DirectZobEditorWx/MainWindowInterface.cpp),
+  [tests éditeur](../DirectZobEngine_unittests/EditorP0.cpp).
+
+  Pour les opérations structurelles, la destruction d'une entité efface les
+  références exposées qui la pointent, y compris depuis l'extérieur du
+  sous-arbre. Leur restauration doit donc être capturée séparément. Le
+  chargement d'asset régénère les identifiants et le snapshot Play/Stop
+  reconstruit toute la scène : aucun des deux ne constitue en l'état une
+  restauration transactionnelle adaptée à l'historique. Il faut notamment
+  préserver les identifiants, les états non sérialisés, l'ordre des enfants et
+  les références, et vérifier les échecs sans laisser de reconstruction
+  partielle.
+
 - [ ] **Partiel — champs entiers `int` et `uint`.** L'ancien inspecteur crée
   des contrôles numériques ; wxWidgets en propose désormais pour ces types. Cela concerne notamment
   `Downscale`, la hauteur et le nombre de rasterizers, les triangles dessinés et

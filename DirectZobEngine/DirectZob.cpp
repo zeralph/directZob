@@ -173,7 +173,7 @@ void DirectZob::Init(mfb_window* window, int width, int height, bool bEditorMode
 	m_materialManager = new MaterialManager();
 	m_meshManager = new MeshManager();
 	m_cameraManager = new CameraManager();
-	m_inputManager = new ZobInputManager(width, height);
+	m_inputManager = new ZobInputManager(width, height, bEditorMode);
 	int dx = 1;
 	int dy = 1;
 	float r = 0.0f;

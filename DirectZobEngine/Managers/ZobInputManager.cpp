@@ -1,11 +1,11 @@
 #include "ZobInputManager.h"
 
-ZobInputManager::ZobInputManager(int width, int height)
+ZobInputManager::ZobInputManager(int width, int height, bool editorMode)
 {
 	m_gainputManager = new gainput::InputManager(false);
 	m_gainputManager->SetDisplaySize(width, height);
 	m_map = new gainput::InputMap(*m_gainputManager);
-	Map();
+	Map(editorMode);
 }
 
 ZobInputManager::~ZobInputManager()
@@ -66,7 +66,7 @@ float MapToMinusOne(float const value, void* userData)
 	return 0.0f;
 }
 
-void ZobInputManager::Map()
+void ZobInputManager::Map(bool editorMode)
 {
 	m_deadZone = 0.f;
 	const gainput::InputDevicePad* pad = m_gainputManager->CreateAndGetDevice<gainput::InputDevicePad>(0, gainput::InputDevice::DV_RAW);
@@ -87,7 +87,8 @@ void ZobInputManager::Map()
 	m_map->MapFloat(RightStickY, keyboardId, gainput::Key4);
 	m_map->MapFloat(LeftStickY, keyboardId, gainput::Key6);
 	m_map->MapBool(Handbrake, keyboardId, gainput::KeySpace);
-	m_map->MapBool(WireFrame, keyboardId, gainput::KeyW);
+	if (!editorMode)
+		m_map->MapBool(WireFrame, keyboardId, gainput::KeyW);
 	m_map->MapBool(Gizmos, keyboardId, gainput::KeyD);
 	m_map->MapBool(Quit, keyboardId, gainput::KeyEscape);
 	m_map->MapBool(NextCamera, keyboardId, gainput::KeyC);

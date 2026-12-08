@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 #include "MainWindow.h"
+#include "EditorHistory.h"
 #include "../DirectZobEngine/Events.h"
 
 #define ZOB_ANY_EXT "all|*.*"
@@ -40,6 +41,10 @@ public:
                                 ~MainWindowInterface() override;
     static MainWindowInterface* GetInstance() { return m_singleton; }
     std::recursive_mutex&       GetEngineMutex() { return m_engineMutex; }
+    std::optional<EditorHistory::Property> BeginPropertyEdit(const ZobVariablesExposer::wrapperData& variable);
+    std::optional<EditorHistory::Property> BeginTransformEdit(zobId id);
+    void                        EndPropertyEdit(const std::optional<EditorHistory::Property>& before, bool changed);
+    void                        OnUnrecordedChange();
     static void                 OnNewScene();
     static void                 FlushLog();
     static void                 AddLog(const Events::event& e);
@@ -56,6 +61,7 @@ public:
     void                        OnMouseWheel(wxMouseEvent& event) override;
     void                        OnMouseDown(wxMouseEvent& event) override;
     void                        OnMouseUp(wxMouseEvent& event) override;
+    void                        OnMouseCaptureLost(wxMouseCaptureLostEvent& event);
     void                        OnMotion(wxMouseEvent& event) override;
     void                        OnMouseClick(wxMouseEvent& event) override;
     void                        OnNew(wxCommandEvent& event) override;
@@ -95,6 +101,8 @@ public:
     void OnMenuAddCamera(wxCommandEvent& event) override;
     void OnAddComponent(wxCommandEvent& event);
     void OnTreeSelChanging(wxTreeEvent& event) override;
+    void OnUndo(wxCommandEvent& event);
+    void OnRedo(wxCommandEvent& event);
 
 //private:
     
@@ -113,6 +121,7 @@ private:
     void                        RefreshObjectTree();
     void                        RenderAFrame();
     void                        DrawFrame();
+    void                        UpdateHistoryMenu();
     void                        BuildObjectTree(ZobObject* z, wxTreeItemId node);
     static                      MainWindowInterface* m_singleton;
     std::string                 m_dragSource;
@@ -121,6 +130,9 @@ private:
     Inspector*                  m_EngineInspector;
     Inspector*                  m_SceneInspector;
     wxMenu*                     m_componentsMenu;
+    wxMenuItem*                 m_undoItem;
+    wxMenuItem*                 m_redoItem;
+    EditorHistory               m_history;
     wxBitmap                    m_bitmapBuffer;
     wxFileConfig                m_config;
     wxTimer                     m_timer;

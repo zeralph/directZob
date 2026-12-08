@@ -41,7 +41,7 @@ public:
 		SwitchWobbleFactor,
 	};
 
-	ZobInputManager(int width, int height);
+	ZobInputManager(int width, int height, bool editorMode);
 	~ZobInputManager();
 #ifdef WINDOWS
 	void						Update(uint64_t deltaTimeMS, HWND hWnd);
@@ -52,7 +52,7 @@ public:
 #endif
 	const gainput::InputMap*	GetMap() { return m_map;}
 	
-	void						Map();
+	void						Map(bool editorMode);
 private:
 	gainput::InputManager* m_gainputManager;
 	gainput::InputMap* m_map;

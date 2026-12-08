@@ -19,6 +19,7 @@ ZobPhysicComponent::ZobPhysicComponent(ZobObject* z)
 	DirectZob::GetInstance()->GetPhysicsEngine()->AddBody(this);
 	m_editorLocalPosition = ZobVector3(m_localTransform.getPosition().x, m_localTransform.getPosition().y, m_localTransform.getPosition().z);
 	m_editorLocalRotation = GetLocalOrientation();
+	m_bodyType = eRigidBody_static;
 	m_mass = 1000;
 	m_active = true;
 }

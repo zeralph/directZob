@@ -42,7 +42,7 @@ ZobFloatCtrl::ZobFloatCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer
 	float* f = (float*)w->ptr;
 	std::string s;
 	Inspector::FloatToString(*f, s);
-	m_f = new wxTextCtrl(p, wxID_ANY, s.c_str(), wxDefaultPosition, Inspector::sFloatSize,
+	m_f = new InspectorTextCtrl(p, s.c_str(), Inspector::sFloatSize,
 		wxTE_PROCESS_ENTER | (w->bReadOnly ? wxTE_READONLY : 0));
 	m_value = *f;
 	bs->Add(m_f, 0, wxALL, 1);
@@ -72,11 +72,13 @@ void ZobFloatCtrl::Commit()
 	if (valid)
 	{
 		const bool changed = *pf != f;
+		auto before = changed ? MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars) : std::nullopt;
 		*pf = f;
 		if (changed && m_vars->callback)
 		{
 			m_vars->callback(m_vars->id);
 		}
+		MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 	}
 	else
 	{
@@ -89,6 +91,7 @@ void ZobFloatCtrl::Commit()
 		Inspector::FloatToString(m_value, s);
 		m_f->ChangeValue(s);
 	}
+	m_f->MarkCommitted();
 }
 ZobFloatCtrl::~ZobFloatCtrl()
 {
@@ -104,12 +107,13 @@ void ZobFloatCtrl::UpdateFromEngine()
 		wxEventBlocker blockerX(m_f);
 		m_value = f;
 		m_f->SetValue(s);
+		m_f->MarkCommitted();
 	}
 }
 ZobIntegerCtrl::ZobIntegerCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSizer* b, wxPanel* p) : ZobControl(w, b, p)
 {
 	wxBoxSizer* row = new wxBoxSizer(wxHORIZONTAL);
-	m_t = new wxTextCtrl(p, wxID_ANY, "", wxDefaultPosition, Inspector::sFloatSize,
+	m_t = new InspectorTextCtrl(p, "", Inspector::sFloatSize,
 		wxTE_PROCESS_ENTER | (w->bReadOnly ? wxTE_READONLY : 0));
 	wxStaticText* label = new wxStaticText(p, wxID_ANY, wxGetTranslation(w->name.c_str()), wxDefaultPosition, Inspector::sLabelSize);
 	label->Wrap(-1);
@@ -130,6 +134,7 @@ void ZobIntegerCtrl::UpdateFromEngine()
 		: std::to_string(*static_cast<uint*>(m_vars->ptr));
 	if (m_t->GetValue().ToStdString() != value)
 		m_t->ChangeValue(value);
+	m_t->MarkCommitted();
 }
 
 void ZobIntegerCtrl::OnInput(wxFocusEvent& event)
@@ -151,6 +156,7 @@ void ZobIntegerCtrl::Commit()
 	const std::string input = m_t->GetValue().ToStdString();
 	bool valid = false;
 	bool changed = false;
+	std::optional<EditorHistory::Property> before;
 	if (!m_vars->bReadOnly && m_vars->type == ZobVariablesExposer::eWrapperType_int)
 	{
 		int value;
@@ -160,6 +166,8 @@ void ZobIntegerCtrl::Commit()
 		{
 			auto* target = static_cast<int*>(m_vars->ptr);
 			changed = *target != value;
+			if (changed)
+				before = MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars);
 			*target = value;
 		}
 	}
@@ -172,6 +180,8 @@ void ZobIntegerCtrl::Commit()
 		{
 			auto* target = static_cast<uint*>(m_vars->ptr);
 			changed = *target != value;
+			if (changed)
+				before = MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars);
 			*target = value;
 		}
 	}
@@ -179,10 +189,12 @@ void ZobIntegerCtrl::Commit()
 		DirectZob::LogWarning("Invalid integer value '%s' for %s", input.c_str(), m_vars->name.c_str());
 	if (changed && m_vars->callback)
 		m_vars->callback(m_vars->id);
+	MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 	const std::string value = m_vars->type == ZobVariablesExposer::eWrapperType_int
 		? std::to_string(*static_cast<int*>(m_vars->ptr))
 		: std::to_string(*static_cast<uint*>(m_vars->ptr));
 	m_t->ChangeValue(value);
+	m_t->MarkCommitted();
 }
 /*------------------------------------------------
 *
@@ -203,21 +215,21 @@ ZobVector3Ctrl::ZobVector3Ctrl(const ZobVariablesExposer::wrapperData* w, wxBoxS
 	m_x = z->x;
 	std::string sx;
 	Inspector::FloatToString(z->x, sx);
-	m_tx = new wxTextCtrl(p, wxID_ANY, sx, wxDefaultPosition, Inspector::sFloatSize,
+	m_tx = new InspectorTextCtrl(p, sx, Inspector::sFloatSize,
 		wxTE_PROCESS_ENTER | (w->bReadOnly ? wxTE_READONLY : 0));
 	bsh->Add(m_tx, 0, wxALL, 1);
 	//Y
 	m_y = z->y;
 	std::string sy;
 	Inspector::FloatToString(z->y, sy);
-	m_ty = new wxTextCtrl(p, wxID_ANY, sy, wxDefaultPosition, Inspector::sFloatSize,
+	m_ty = new InspectorTextCtrl(p, sy, Inspector::sFloatSize,
 		wxTE_PROCESS_ENTER | (w->bReadOnly ? wxTE_READONLY : 0));
 	bsh->Add(m_ty, 0, wxALL, 1);
 	//Z
 	m_z = z->z;
 	std::string sz;
 	Inspector::FloatToString(z->z, sz);
-	m_tz = new wxTextCtrl(p, wxID_ANY, sz, wxDefaultPosition, Inspector::sFloatSize,
+	m_tz = new InspectorTextCtrl(p, sz, Inspector::sFloatSize,
 		wxTE_PROCESS_ENTER | (w->bReadOnly ? wxTE_READONLY : 0));
 	bsh->Add(m_tz, 0, wxALL, 1);
 	b->Add(bsv);
@@ -246,6 +258,7 @@ void ZobVector3Ctrl::UpdateFromEngine()
 		std::string s;
 		Inspector::FloatToString(z->x, s);
 		m_tx->SetValue(s);
+		m_tx->MarkCommitted();
 	}
 	if (m_y != z->y && !m_ty->HasFocus())
 	{
@@ -254,6 +267,7 @@ void ZobVector3Ctrl::UpdateFromEngine()
 		std::string s;
 		Inspector::FloatToString(z->y, s);
 		m_ty->SetValue(s);
+		m_ty->MarkCommitted();
 	}
 	if (m_z != z->z && !m_tz->HasFocus())
 	{
@@ -262,6 +276,7 @@ void ZobVector3Ctrl::UpdateFromEngine()
 		std::string s;
 		Inspector::FloatToString(z->z, s);
 		m_tz->SetValue(s);
+		m_tz->MarkCommitted();
 	}
 }
 void ZobVector3Ctrl::OnInputX(wxFocusEvent& event)
@@ -291,7 +306,7 @@ void ZobVector3Ctrl::OnEnterZ(wxCommandEvent&)
 {
 	Commit(m_tz, &ZobVector3::z, m_z);
 }
-void ZobVector3Ctrl::Commit(wxTextCtrl* text, float ZobVector3::* component, float& cached)
+void ZobVector3Ctrl::Commit(InspectorTextCtrl* text, float ZobVector3::* component, float& cached)
 {
 	std::lock_guard<std::recursive_mutex> lock(MainWindowInterface::GetInstance()->GetEngineMutex());
 	if (!IsValid() || m_vars->bReadOnly)
@@ -303,9 +318,11 @@ void ZobVector3Ctrl::Commit(wxTextCtrl* text, float ZobVector3::* component, flo
 	if (valid)
 	{
 		const bool changed = vector->*component != value;
+		auto before = changed ? MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars) : std::nullopt;
 		vector->*component = value;
 		if (changed && m_vars->callback)
 			m_vars->callback(m_vars->id);
+		MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 	}
 	else
 	{
@@ -318,6 +335,7 @@ void ZobVector3Ctrl::Commit(wxTextCtrl* text, float ZobVector3::* component, flo
 		Inspector::FloatToString(cached, formatted);
 		text->ChangeValue(formatted);
 	}
+	text->MarkCommitted();
 }
 /*------------------------------------------------
 *
@@ -370,11 +388,14 @@ void ZobEnumCtrl::OnSelected(wxCommandEvent& event)
 		return;
 	int enumValue = m_vars->enumValues.at(idx);
 	int* v = (int*)m_vars->ptr;
+	const bool changed = *v != enumValue;
+	auto before = changed ? MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars) : std::nullopt;
 	*v = enumValue;
 	if (m_vars->callback)
 	{
 		m_vars->callback(m_vars->id);
 	}
+	MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 }
 /*------------------------------------------------
 *
@@ -389,7 +410,7 @@ ZobStringCtrl::ZobStringCtrl(const ZobVariablesExposer::wrapperData* w, wxBoxSiz
 	
 	std::string* s = (std::string*)w->ptr;
 	m_value = std::string(s->c_str());
-	m_t = new wxTextCtrl(p, wxID_ANY, s->c_str(), wxDefaultPosition, Inspector::sStringSize,
+	m_t = new InspectorTextCtrl(p, s->c_str(), Inspector::sStringSize,
 		wxTE_PROCESS_ENTER | (w->bReadOnly ? wxTE_READONLY : 0));
 	bs->Add(m_t, 0, wxALL, 1);
 	b->Add(bs);
@@ -411,6 +432,7 @@ void ZobStringCtrl::UpdateFromEngine()
 	{
 		m_value = v;
 		m_t->SetValue(v);
+		m_t->MarkCommitted();
 	}
 }
 
@@ -434,12 +456,15 @@ void ZobStringCtrl::Commit()
 	std::string n = m_t->GetValue().ToStdString();
 	if (*s != n)
 	{
+		auto before = MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars);
 		s->assign(n);
 		if (m_vars->callback)
 			m_vars->callback(m_vars->id);
+		MainWindowInterface::GetInstance()->EndPropertyEdit(before, true);
 	}
 	m_value = *s;
 	m_t->ChangeValue(m_value);
+	m_t->MarkCommitted();
 }
 /*------------------------------------------------
 *
@@ -481,11 +506,14 @@ void ZobBoolCtrl::OnUpdate(wxCommandEvent& event)
 	if (!IsValid() || m_vars->bReadOnly)
 		return;
 	bool* pb = (bool*)m_vars->ptr;
+	const bool changed = *pb != m_b->GetValue();
+	auto before = changed ? MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars) : std::nullopt;
 	*pb = m_b->GetValue();
 	if (m_vars->callback)
 	{
 		m_vars->callback(m_vars->id);
 	}
+	MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 }
 
 void ZobBoolCtrl::OnInput(wxFocusEvent& event)
@@ -540,12 +568,16 @@ void ZobColorControl::OnUpdate(wxCommandEvent& event)
 		return;
 	wxColor wxc = m_c->GetColour();
 	ZobColor* c = (ZobColor*)m_vars->ptr;
+	const bool changed = c->GetAlpha() != wxc.GetAlpha() || c->GetRed() != wxc.GetRed() ||
+		c->GetGreen() != wxc.GetGreen() || c->GetBlue() != wxc.GetBlue();
+	auto before = changed ? MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars) : std::nullopt;
 	c->Set(wxc.GetAlpha(), wxc.GetRed(), wxc.GetGreen(), wxc.GetBlue());
 	//*pb = m_c->GetValue();
 	if (m_vars->callback)
 	{
 		m_vars->callback(m_vars->id);
 	}
+	MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 }
 
 /*------------------------------------------------
@@ -631,6 +663,9 @@ void ZobReferenceControl::OnSelected(wxCommandEvent& event)
 		return;
 	const zobId id = m_ids[index];
 	auto* entity = id ? ZobEntity::GetEntity<ZobEntity>(id) : nullptr;
+	const auto* old = m_vars->getEntity(m_vars->ptr);
+	const bool changed = (old ? old->GetIdValue() : 0) != id;
+	auto before = changed ? MainWindowInterface::GetInstance()->BeginPropertyEdit(*m_vars) : std::nullopt;
 	if ((id && !entity) || !m_vars->setEntity(m_vars->ptr, entity))
 	{
 		DirectZob::LogWarning("Cannot select entity %llu for %s", static_cast<unsigned long long>(id), m_vars->name.c_str());
@@ -639,6 +674,7 @@ void ZobReferenceControl::OnSelected(wxCommandEvent& event)
 	}
 	if (m_vars->callback)
 		m_vars->callback(m_vars->id);
+	MainWindowInterface::GetInstance()->EndPropertyEdit(before, changed);
 }
 
 /*------------------------------------------------
@@ -707,11 +743,15 @@ void ZobPathControl::OnOpen(wxCommandEvent& event)
 	control->m_file = std::string(openFileDialog.GetFilename().mb_str());
 	control->m_fullPath = control->m_path + control->m_file;
 	auto* zfp = static_cast<ZobFilePath*>(control->m_vars->ptr);
+	const bool changed = zfp->GetPath() != control->m_path || zfp->GetFile() != control->m_file ||
+		!zfp->IsAbsolute();
 	zfp->ChangePath(control->m_path, control->m_file, true);
 	if (control->m_vars->callback)
 	{
 		control->m_vars->callback(control->m_vars->id);
 	}
+	if (changed)
+		MainWindowInterface::GetInstance()->OnUnrecordedChange();
 }
 ZobPathControl::~ZobPathControl()
 {

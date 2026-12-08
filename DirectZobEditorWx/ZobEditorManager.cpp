@@ -125,6 +125,8 @@ void ZobEditorManager::Unload()
 	m_currentSelectedGizmo = NULL;
 	m_selectedObject = NULL;
 	m_modificatorData.Reset();
+	m_gizmoBefore.reset();
+	m_gizmoChanged = false;
 }
 
 void ZobEditorManager::PostUpdate()
@@ -209,12 +211,30 @@ void ZobEditorManager::OnMouseClick(wxMouseEvent& event)
 
 void ZobEditorManager::OnMouseUp(wxMouseEvent& event)
 {
+	FinishObjectMove();
+}
+
+void ZobEditorManager::BeginObjectMove()
+{
+	m_gizmoChanged = false;
+	m_gizmoBefore = m_selectedObject
+		? MainWindowInterface::GetInstance()->BeginTransformEdit(m_selectedObject->GetIdValue())
+		: std::nullopt;
+}
+
+void ZobEditorManager::FinishObjectMove()
+{
+	if (m_modificatorData.m_moveObject)
+		MainWindowInterface::GetInstance()->EndPropertyEdit(m_gizmoBefore, m_gizmoBefore.has_value() || m_gizmoChanged);
+	m_gizmoBefore.reset();
+	m_gizmoChanged = false;
 	m_modificatorData.m_moveObject = false;
 	m_modificatorData.Reset();
 }
 
 void ZobEditorManager::SetObjectModificator(eGizmoModificatorType type, eGizmoModificatorSpace space)
 {
+	FinishObjectMove();
 	m_modificatorData.m_objectModificatorType = type;
 	m_modificatorData.m_objectModificatorSpace = space;
 	if (space == ZobEditorManager::space_world)
@@ -240,6 +260,8 @@ void ZobEditorManager::UpdateMoveObject()
 	
 	if (curObj && m_modificatorData.m_currentObjectModificator && m_modificatorData.m_moveObject)
 	{
+		const ZobVector3 previousPosition = curObj->GetLocalPosition();
+		const ZobVector3 previousRotation = curObj->GetLocalRotation();
 		if (m_modificatorData.m_objectModificatorType == eGizmoModificatorType::eGizmo_translate)
 		{
 			BufferData* bData = DirectZob::GetInstance()->GetEngine()->GetBufferData();
@@ -320,6 +342,11 @@ void ZobEditorManager::UpdateMoveObject()
 				}
 			}
 		}
+		const ZobVector3 position = curObj->GetLocalPosition();
+		const ZobVector3 rotation = curObj->GetLocalRotation();
+		if (position.x != previousPosition.x || position.y != previousPosition.y || position.z != previousPosition.z ||
+			rotation.x != previousRotation.x || rotation.y != previousRotation.y || rotation.z != previousRotation.z)
+			m_gizmoChanged = true;
 	}
 	ZobVector3 va;
 	ZobVector3 vb;
@@ -374,6 +401,8 @@ void ZobEditorManager::OnMouseDown(wxMouseEvent& event)
 							m_modificatorData.m_objectModificatorAxis = eGizmoModificatorAxis::axis_z;
 						}
 						SetupObjectModificator();
+						if (m_modificatorData.m_objectModificatorAxis != eGizmoModificatorAxis::axis_none)
+							BeginObjectMove();
 					}
 				}
 			}
@@ -633,6 +662,9 @@ void ZobEditorManager::UpdateLog()
 void ZobEditorManager::OnNewScene()
 {
 	m_selectedObject = NULL;
+	m_modificatorData.Reset();
+	m_gizmoBefore.reset();
+	m_gizmoChanged = false;
 	MainWindowInterface::OnNewScene();
 	m_editorRootNode = new ZobObject(ZobEntity::type_editor, ZobEntity::subtype_zobOject, EDITOR_ROOT_NODE, NULL);
 	std::string name = std::string("EditorCamera");
@@ -720,6 +752,8 @@ bool ZobEditorManager::SetSelectedObject(ZobObject* z)
 	{
 		return false;
 	}
+	if (z != m_selectedObject && m_modificatorData.m_moveObject)
+		FinishObjectMove();
 	if (m_selectedObject)
 	{
 		ZobComponentMesh* zm = m_selectedObject->GetComponent<ZobComponentMesh>();
@@ -772,6 +806,8 @@ void ZobEditorManager::OnRemovingObject(ZobObject* object)
 			MainWindowInterface::UnsetCurrentZobVariables(m_selectedObject);
 			m_selectedObject = nullptr;
 			m_modificatorData.Reset();
+			m_gizmoBefore.reset();
+			m_gizmoChanged = false;
 			if (m_init)
 			{
 				HideGizmos();
@@ -1015,7 +1051,9 @@ void ZobEditorManager::AddObject()
 	if (d->ShowModal() == wxOK) 
 	{
 		std::string n = d->GetName();
+		std::lock_guard<std::recursive_mutex> lock(MainWindowInterface::GetInstance()->GetEngineMutex());
 		m_selectedObject = DirectZob::GetInstance()->GetZobObjectManager()->CreateZobObject(m_selectedObject, n);
+		MainWindowInterface::GetInstance()->OnUnrecordedChange();
 	}
 }
 

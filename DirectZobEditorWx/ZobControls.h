@@ -3,12 +3,30 @@
 #include "../DirectZobEngine/Misc/ZobVariablesExposer.h"
 #include "../DirectZobEngine/Rendering/Color.h"
 #include <wx/panel.h>
+#include <wx/textctrl.h>
 
-class wxTextCtrl;
 class wxBoxSizer;
 class wxChoice;
 class wxCheckBox;
 class wxColourPickerCtrl;
+class InspectorTextCtrl : public wxTextCtrl
+{
+public:
+	InspectorTextCtrl(wxWindow* parent, const wxString& value, const wxSize& size, long style)
+		: wxTextCtrl(parent, wxID_ANY, value, wxDefaultPosition, size, style), m_committed(value) {}
+	void MarkCommitted() { m_committed = GetValue(); m_nativeRedoPending = false; }
+	bool UseNativeHistory(bool redo)
+	{
+		const bool pending = GetValue() != m_committed;
+		if (!redo && pending)
+			m_nativeRedoPending = true;
+		return pending || (redo && m_nativeRedoPending && CanRedo());
+	}
+private:
+	wxString m_committed;
+	bool m_nativeRedoPending = false;
+};
+
 class ZobControl : public wxPanel
 {
 public:
@@ -32,7 +50,7 @@ public:
 	void OnEnter(wxCommandEvent& event);
 private:
 	void Commit();
-	wxTextCtrl* m_f;
+	InspectorTextCtrl* m_f;
 	float m_value;
 };
 
@@ -45,7 +63,7 @@ public:
 	void OnEnter(wxCommandEvent& event);
 private:
 	void Commit();
-	wxTextCtrl* m_t;
+	InspectorTextCtrl* m_t;
 };
 
 class ZobVector3Ctrl : public ZobControl
@@ -61,10 +79,10 @@ public:
 	void OnEnterY(wxCommandEvent& event);
 	void OnEnterZ(wxCommandEvent& event);
 private:
-	void Commit(wxTextCtrl* text, float ZobVector3::* component, float& cached);
-	wxTextCtrl* m_tx;
-	wxTextCtrl* m_ty;
-	wxTextCtrl* m_tz;
+	void Commit(InspectorTextCtrl* text, float ZobVector3::* component, float& cached);
+	InspectorTextCtrl* m_tx;
+	InspectorTextCtrl* m_ty;
+	InspectorTextCtrl* m_tz;
 	float m_x;
 	float m_y;
 	float m_z;
@@ -91,7 +109,7 @@ public:
 	void OnEnter(wxCommandEvent& event);
 private:
 	void Commit();
-	wxTextCtrl* m_t;
+	InspectorTextCtrl* m_t;
 	std::string m_value;
 };
 
