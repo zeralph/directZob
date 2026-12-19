@@ -24,6 +24,7 @@ class ZobObject:public ZobEntity
 {
 friend class ZobComponent;
 friend class ZobComponentCar;
+friend class ZobObjectManager;
 public:
 
 	ZobObject(ZobEntity::ZobType t, ZobEntity::ZobSubType s, const std::string& name, ZobObject* parent = NULL);
@@ -141,6 +142,8 @@ public:
 	static void							ReloadVariablesFromLocalData(zobId id);
 	static void							ReloadVariablesFromWorldData(zobId id);
 private:
+	ZobObject(zobId id, const std::string& name, ZobObject* parent);
+	void								InitNewObject(const std::string& name, ZobObject* parent);
 	void								SaveRecusrive(TiXmlNode* node, ZobObject* z);
 
 protected:

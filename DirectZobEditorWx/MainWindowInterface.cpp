@@ -77,7 +77,8 @@ MainWindowInterface::MainWindowInterface(DirectZob* dz, ZobEditorManager* dze) :
 }
 void MainWindowInterface::OnRemoveZobObject(ZobObject* z)
 {
-    m_singleton->OnUnrecordedChange();
+    if (!m_singleton->m_history.IsRemovingRecordedObject(z->GetIdValue()))
+        m_singleton->OnUnrecordedChange();
     m_singleton->m_editor->OnRemovingObject(z);
     m_singleton->m_treeRefreshPending = true;
 }
@@ -623,6 +624,12 @@ void MainWindowInterface::EndPropertyEdit(const std::optional<EditorHistory::Pro
         OnUnrecordedChange();
 }
 
+void MainWindowInterface::RecordObjectCreation(zobId id)
+{
+    if (!m_editor->IsSimulationSession())
+        m_history.RecordCreation(id);
+}
+
 void MainWindowInterface::OnUnrecordedChange()
 {
     if (!m_editor->IsSimulationSession() && (m_history.CanUndo() || m_history.CanRedo()))
@@ -648,9 +655,19 @@ void MainWindowInterface::OnUndo(wxCommandEvent&)
         std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
         if (!m_editor->IsSimulationSession() && !m_editor->IsMovingObject() && m_history.CanUndo())
         {
+            const zobId target = m_history.UndoRemovalTarget();
+            const zobId restored = m_history.UndoRestorationTarget();
+            auto* selected = m_editor->GetSelectedObject();
+            const bool deselected = target && selected && selected->GetIdValue() == target;
+            if (deselected)
+                m_editor->SetSelectedObject(nullptr);
             failed = !m_history.Undo();
+            if (failed && deselected)
+                m_editor->SetSelectedObject(ZobEntity::GetEntity<ZobObject>(target));
             if (!failed)
             {
+                if (restored)
+                    m_editor->SetSelectedObject(ZobEntity::GetEntity<ZobObject>(restored));
                 UpdateControls();
                 RefreshObjectTree();
             }
@@ -670,9 +687,19 @@ void MainWindowInterface::OnRedo(wxCommandEvent&)
         std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
         if (!m_editor->IsSimulationSession() && !m_editor->IsMovingObject() && m_history.CanRedo())
         {
+            const zobId target = m_history.RedoRemovalTarget();
+            const zobId restored = m_history.RedoRestorationTarget();
+            auto* selected = m_editor->GetSelectedObject();
+            const bool deselected = target && selected && selected->GetIdValue() == target;
+            if (deselected)
+                m_editor->SetSelectedObject(nullptr);
             failed = !m_history.Redo();
+            if (failed && deselected)
+                m_editor->SetSelectedObject(ZobEntity::GetEntity<ZobObject>(target));
             if (!failed)
             {
+                if (restored)
+                    m_editor->SetSelectedObject(ZobEntity::GetEntity<ZobObject>(restored));
                 UpdateControls();
                 RefreshObjectTree();
             }
@@ -1031,8 +1058,11 @@ void MainWindowInterface::OnTreeMenuRemove(wxCommandEvent& event)
     if (!selected || selected == objects->GetRootObject() || selected->IsEditorObject())
         return;
     m_editor->SetSelectedObject(nullptr);
-    objects->RemoveZobObject(selected);
-    objects->DeleteMarkedObjects();
+    if (m_editor->IsSimulationSession() || !m_history.DeleteSimpleObject(selected->GetIdValue()))
+    {
+        objects->RemoveZobObject(selected);
+        objects->DeleteMarkedObjects();
+    }
     RefreshObjectTree();
 }
 
@@ -1045,9 +1075,20 @@ void MainWindowInterface::OnTreeMenuDuplicate(wxCommandEvent& event)
 {
     std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
     const size_t count = ZobEntity::GetAllEntities().size();
+    auto* original = m_editor->GetSelectedObject();
     m_editor->Duplicate();
-    if (ZobEntity::GetAllEntities().size() != count)
-        OnUnrecordedChange();
+    const size_t newCount = ZobEntity::GetAllEntities().size();
+    auto* duplicate = m_editor->GetSelectedObject();
+    if (newCount != count && !m_editor->IsSimulationSession())
+    {
+        if (newCount == count + 1 && duplicate && duplicate != original)
+            m_history.RecordCreation(duplicate->GetIdValue());
+        else
+        {
+            DirectZob::LogWarning("Undo is unavailable for this duplication");
+            OnUnrecordedChange();
+        }
+    }
     RefreshObjectTree();
 }
 void MainWindowInterface::OnTreeMenuShowHide(wxCommandEvent& event)

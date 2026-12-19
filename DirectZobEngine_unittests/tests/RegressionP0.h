@@ -96,6 +96,37 @@ TEST(ZobEntity, RegeneratePreservesSceneTypeAndSubtype)
 	}
 }
 
+TEST_F(RegressionP0, RecreateSceneObjectWithOriginalId)
+{
+	std::string parentName = "parent";
+	std::string name = "created";
+	auto* parent = Objects()->CreateZobObject(nullptr, parentName);
+	auto* original = Objects()->CreateZobObject(parent, name);
+	ASSERT_NE(original, nullptr);
+	const zobId id = original->GetIdValue();
+	EXPECT_EQ(Objects()->CreateZobObjectWithId(parent, name, id), nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(id), original);
+
+	Objects()->RemoveZobObject(original);
+	Objects()->DeleteMarkedObjects();
+	ASSERT_EQ(ZobEntity::GetEntity<ZobObject>(id), nullptr);
+	EXPECT_EQ(Objects()->CreateZobObjectWithId(parent, name, 0), nullptr);
+	EXPECT_EQ(Objects()->CreateZobObjectWithId(parent, "root", id), nullptr);
+
+	auto* restored = Objects()->CreateZobObjectWithId(parent, name, id);
+	ASSERT_NE(restored, nullptr);
+	EXPECT_EQ(ZobEntity::GetEntity<ZobObject>(id), restored);
+	EXPECT_EQ(restored->GetName(), name);
+	EXPECT_EQ(restored->GetParent(), parent);
+	EXPECT_EQ(restored->GetLocalPosition(), ZobVector3(0, 0, 0));
+	EXPECT_EQ(restored->GetLocalScale(), ZobVector3(1, 1, 1));
+	for (const auto& variable : *restored->GetVariablesExposer()->GetWrappedVariables())
+	{
+		if (variable.ptr)
+			EXPECT_EQ(variable.id, id) << variable.name;
+	}
+}
+
 TEST_F(RegressionP0, LoadSceneWithHierarchyMeshCameraAndLight)
 {
 	TiXmlDocument scene((directory / "scene.dzs").string().c_str());
@@ -1475,6 +1506,15 @@ TEST_F(RegressionP0, SceneSnapshotRestoresObjectsPropertiesAndActiveCamera)
 	auto* component = parent->GetComponent<ZobComponentMesh>();
 	ASSERT_NE(component, nullptr);
 	component->GetRenderOptions()->bTransparency = true;
+	ASSERT_NE(component->GetMesh(), nullptr);
+	component->SetVisible(false);
+	ZobFilePath secondFile("other", Path(), "other.obj", true);
+	auto* secondMesh = parent->LoadMesh(secondFile, false);
+	ASSERT_NE(secondMesh, nullptr);
+	ASSERT_NE(secondMesh->GetMesh(), nullptr);
+	ASSERT_NE(secondMesh->GetMesh(), component->GetMesh());
+	ASSERT_TRUE(secondMesh->GetMesh()->IsVisible());
+	const zobId secondMeshId = secondMesh->GetIdValue();
 	auto* car = ZobComponentFactory::CreateComponent(parent, "Car", false);
 	ASSERT_NE(car, nullptr);
 	TiXmlElement references("Component");
@@ -1516,6 +1556,11 @@ TEST_F(RegressionP0, SceneSnapshotRestoresObjectsPropertiesAndActiveCamera)
 	ASSERT_NE(component, nullptr);
 	EXPECT_TRUE(component->GetRenderOptions()->bTransparency);
 	ASSERT_NE(component->GetMesh(), nullptr);
+	EXPECT_FALSE(component->GetMesh()->IsVisible());
+	secondMesh = ZobEntity::GetEntity<ZobComponentMesh>(secondMeshId);
+	ASSERT_NE(secondMesh, nullptr);
+	ASSERT_NE(secondMesh->GetMesh(), nullptr);
+	EXPECT_TRUE(secondMesh->GetMesh()->IsVisible());
 	car = parent->GetComponent<ZobComponentCar>();
 	ASSERT_NE(car, nullptr);
 	EXPECT_EQ(car->GetIdValue(), carId);

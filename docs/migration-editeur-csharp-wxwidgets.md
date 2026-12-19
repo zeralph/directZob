@@ -129,15 +129,28 @@ Statuts utilisés :
   et la rotation par gizmo sont enregistrées par glissement ; les transformations
   de l'inspecteur et du gizmo conservent position, quaternion et échelle. Les
   tests macOS couvrent leurs enchaînements, une interruption de glissement ainsi
-  qu'une rotation et un reparentage après Play/Stop. Le glissement de gizmo a
+  qu'une rotation, un reparentage et un redo de visibilité après Play/Stop,
+  avec deux meshes d'états distincts. Le glissement de gizmo a
   aussi été vérifié visuellement sur macOS. La
   saisie non validée garde l'undo texte natif ; après validation par Entrée,
   le raccourci cible l'historique de scène même si le champ conserve le focus. La
   visibilité et le changement de parent sont enregistrés avec les états des
   meshes, les transformations et l'ordre des enfants concernés ; leur validation
-  visuelle sur macOS a été confirmée, mais Linux reste à vérifier. La création,
-  la suppression, la duplication et
-  les composants restent à intégrer. La fidélité générale après Play/Stop reste
+  visuelle sur macOS a été confirmée, mais Linux reste à vérifier. La création
+  d'un objet simple est annulable et rétablissable avec son identifiant ; le
+  replay refuse un état inattendu, une référence externe ou une collision.
+  Les tests macOS couvrent aussi la création après Play/Stop ; le parcours
+  a été vérifié visuellement sur macOS, mais Linux reste à valider. La suppression
+  d'un objet feuille standard, sans composant ni référence entrante et avec une
+  physique statique, est également annulable ; les autres suppressions gardent
+  le comportement existant et effacent l'historique avec avertissement. Les
+  tests macOS couvrent l'ordre des enfants et une suppression après Play/Stop ;
+  le parcours a été vérifié visuellement sur macOS, mais Linux reste à valider.
+  La duplication d'un objet feuille standard à physique statique est aussi
+  enregistrée ; les tests macOS couvrent son replay après Play/Stop. Les
+  duplications avec enfants ou composants effacent encore l'historique ; leur
+  prise en charge, les créations avec ressources et les composants restent à
+  intégrer. La fidélité générale après Play/Stop reste
   à valider ; ne pas considérer cette étape comme terminée.
   Dans l'éditeur, le raccourci moteur associé à la touche physique W (Z sur
   certains claviers AZERTY) ne bascule plus le wireframe ; F5 reste disponible.
@@ -154,6 +167,51 @@ Statuts utilisés :
   préserver les identifiants, les états non sérialisés, l'ordre des enfants et
   les références, et vérifier les échecs sans laisser de reconstruction
   partielle.
+  Le snapshot Play/Stop conserve désormais aussi la visibilité individuelle des
+  meshes ; ce correctif ne rend pas sa restauration transactionnelle.
+  Une fabrique moteur recrée l'objet simple avec son identifiant si celui-ci est
+  libre ; les autres opérations structurelles restent à traiter séparément.
+  Cas représentatif à prendre en charge : la duplication de `Road` dans
+  `_daytona_itl_speedway.dzs` produit cinq enfants avec des meshes OBJ.
+  Le test actuel vérifie seulement que la duplication d'un enfant avec mesh
+  reste possible et invalide l'historique ; il ne teste pas encore son undo.
+
+  **Reprise de l'undo/redo — tâches restantes**
+
+  1. [ ] Traiter en priorité la duplication de `Road` : capturer et restaurer
+     le sous-arbre complet et ses composants mesh, avec les mêmes identifiants,
+     la hiérarchie, l'ordre, les transformations exactes, la visibilité, les
+     propriétés et les ressources OBJ/MTL/textures. Vérifier également la
+     sélection et les actions enregistrées avant et après la duplication.
+  2. [ ] Concevoir une restauration structurelle fiable avant de l'étendre aux
+     suppressions de sous-arbres, aux créations avec ressources et aux
+     composants : préserver les références internes et externes, les états non
+     sérialisés et les ressources partagées. Détecter les identifiants occupés,
+     ressources manquantes et états inattendus ; signaler les échecs sans perte
+     de données ni reconstruction partielle. Ne pas utiliser directement le
+     snapshot Play/Stop comme mécanisme transactionnel.
+  3. [ ] Couvrir les autres composants et types d'objets, ainsi que les
+     suppressions avec références entrantes ou physique non statique. Préciser
+     les limites du budget de 100 actions / 64 Mio pour les nouveaux états.
+     Tant qu'une action n'est pas prise en charge, conserver un avertissement
+     explicite lorsque l'historique est effacé.
+  4. [ ] Ajouter des tests ciblés : sous-arbres à plusieurs niveaux, références
+     internes et externes, ressources partagées ou manquantes, collision
+     d'identifiants, ordre des frères, branchement undo/redo et échec sans
+     mutation partielle. Tester aussi les actions avant et après Play/Pause/Stop.
+  5. [ ] Valider visuellement la duplication de `Road`, les autres parcours
+     structurels et leurs raccourcis sur macOS ; exécuter les tests et valider
+     les parcours concernés sous Linux. La duplication d'objet simple n'a pas
+     encore reçu de confirmation visuelle. Ne pas considérer l'undo complet
+     tant que la fidélité après Play/Stop et ces validations restent ouvertes.
+
+  État de reprise : les évolutions de création, suppression et duplication
+  simples, ainsi que la conservation de la visibilité des meshes après Stop,
+  complètent le socle initial `e4f2e88`.
+  Les derniers tests ciblés moteur et éditeur passent sur macOS ; Linux n'a pas
+  été vérifié pour ces changements. La scène voiture a été confirmée après
+  les dernières modifications moteur. Demander l'accord avant toute nouvelle
+  correction moteur, puis proposer une nouvelle vérification de la voiture.
 
 - [ ] **Partiel — champs entiers `int` et `uint`.** L'ancien inspecteur crée
   des contrôles numériques ; wxWidgets en propose désormais pour ces types. Cela concerne notamment

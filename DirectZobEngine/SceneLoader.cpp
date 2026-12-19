@@ -78,6 +78,11 @@ bool CaptureSnapshotEntities(TiXmlElement* object, SceneLoader::SceneSnapshot& s
 				return false;
 			}
 			PreserveSnapshotPrecision(node, component->GetVariablesExposer());
+			if (auto* meshComponent = dynamic_cast<ZobComponentMesh*>(component))
+			{
+				if (const auto* mesh = meshComponent->GetMesh())
+					snapshot.meshVisibility[component->GetIdValue()] = mesh->IsVisible();
+			}
 		}
 	}
 	for (auto* child = object->FirstChildElement(XML_ELEMENT_ZOBOBJECT); child;
@@ -738,6 +743,7 @@ bool SceneLoader::CaptureSnapshot(SceneSnapshot& snapshot)
 	}
 	engine->GetZobObjectManager()->GetRootObject()->UpdatePhysic(0.0f);
 	snapshot.visibility.clear();
+	snapshot.meshVisibility.clear();
 	snapshot.activeCamera = 0;
 	if (!BuildSceneDocument(snapshot.document))
 	{
@@ -787,6 +793,25 @@ bool SceneLoader::RestoreSnapshot(SceneSnapshot& snapshot)
 		}
 		object->SetVisible(entry.second, false);
 	}
+	std::map<const Mesh*, bool> meshStates;
+	for (const auto& entry : snapshot.meshVisibility)
+	{
+		auto* component = ZobEntity::GetEntity<ZobComponentMesh>(entry.first);
+		const auto* mesh = component ? component->GetMesh() : nullptr;
+		if (!mesh)
+		{
+			DirectZob::LogError("Cannot restore visibility for scene mesh component %llu", entry.first);
+			return false;
+		}
+		const auto inserted = meshStates.emplace(mesh, entry.second);
+		if (!inserted.second && inserted.first->second != entry.second)
+		{
+			DirectZob::LogError("Conflicting visibility for shared scene mesh component %llu", entry.first);
+			return false;
+		}
+	}
+	for (const auto& entry : snapshot.meshVisibility)
+		ZobEntity::GetEntity<ZobComponentMesh>(entry.first)->SetVisible(entry.second);
 	if (snapshot.activeCamera)
 	{
 		auto* camera = ZobEntity::GetEntity<Camera>(snapshot.activeCamera);

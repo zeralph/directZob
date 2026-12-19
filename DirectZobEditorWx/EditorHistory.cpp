@@ -79,6 +79,92 @@ std::optional<size_t> FindVariable(const ZobVariablesExposer* exposer,
 	}
 	return std::nullopt;
 }
+
+bool ReferencesEntity(const ZobVariablesExposer* exposer, const ZobEntity* target)
+{
+	if (!exposer)
+		return false;
+	for (const auto& variable : *exposer->GetWrappedVariables())
+	{
+		if (variable.type == ZobVariablesExposer::eWrapperType_zobEntity &&
+			variable.ptr && variable.getEntity && variable.getEntity(variable.ptr) == target)
+			return true;
+	}
+	return false;
+}
+
+bool HasExternalReferences(const ZobEntity* target)
+{
+	auto* engine = DirectZob::GetInstance();
+	if (ReferencesEntity(engine->GetEngine()->GetVariablesExposer(), target) ||
+		ReferencesEntity(engine->GetLightManager()->GetVariablesExposer(), target))
+		return true;
+	for (auto* entity : ZobEntity::GetAllEntities())
+	{
+		if (entity != target && ReferencesEntity(entity->GetVariablesExposer(), target))
+			return true;
+	}
+	return false;
+}
+
+bool HasMarkedObjects()
+{
+	for (auto* entity : ZobEntity::GetAllEntities())
+	{
+		auto* object = dynamic_cast<ZobObject*>(entity);
+		if (object && object->IsMarkedForDeletion())
+			return true;
+	}
+	return false;
+}
+
+bool HasStandardObjectVariables(const ZobVariablesExposer* exposer)
+{
+	using Type = ZobVariablesExposer;
+	const std::pair<const char*, Type::eWrapperType> expected[] = {
+		{"GUID", Type::eWrapperType_zobId}, {"Name", Type::eWrapperType_string},
+		{"Local", Type::eWrapperType_startGroup}, {"Position", Type::eWrapperType_ZobVector3},
+		{"Rotation", Type::eWrapperType_ZobVector3}, {"Scale", Type::eWrapperType_ZobVector3},
+		{"Quaternion", Type::eWrapperType_ZobVector3}, {"end", Type::eWrapperType_endGroup},
+		{"World", Type::eWrapperType_startGroup}, {"WPosition", Type::eWrapperType_ZobVector3},
+		{"WRotation", Type::eWrapperType_ZobVector3}, {"WScale", Type::eWrapperType_ZobVector3},
+		{"end", Type::eWrapperType_endGroup}, {"Physic", Type::eWrapperType_startGroup},
+		{"Body type", Type::eWrapperType_enum}, {"Active", Type::eWrapperType_bool},
+		{"Mass", Type::eWrapperType_float}, {"end", Type::eWrapperType_endGroup}
+	};
+	if (!exposer || exposer->GetWrappedVariables()->size() != sizeof(expected) / sizeof(expected[0]))
+		return false;
+	for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i)
+	{
+		const auto& variable = exposer->GetWrappedVariables()->at(i);
+		if (variable.name != expected[i].first || variable.type != expected[i].second)
+			return false;
+	}
+	return true;
+}
+
+bool IsFiniteTransform(const EditorHistory::TransformValue& value)
+{
+	return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z) &&
+		std::isfinite(value.qx) && std::isfinite(value.qy) && std::isfinite(value.qz) &&
+		std::isfinite(value.qw) && std::isfinite(value.sx) && std::isfinite(value.sy) &&
+		std::isfinite(value.sz) &&
+		(value.qx != 0 || value.qy != 0 || value.qz != 0 || value.qw != 0);
+}
+
+void SetSceneChildOrder(ZobObject* parent, const std::vector<zobId>& order)
+{
+	if (SceneChildren(parent) == order)
+		return;
+	const auto children = *parent->GetChildren();
+	for (auto* child : children)
+	{
+		if (!child->IsEditorObject())
+			parent->RemoveChildReference(child);
+	}
+	for (zobId id : order)
+		parent->AddChildReference(ZobEntity::GetEntity<ZobObject>(id));
+}
 }
 
 std::optional<EditorHistory::Value> EditorHistory::Read(const ZobVariablesExposer::wrapperData& variable)
@@ -422,6 +508,117 @@ void EditorHistory::Record(const Property& before)
 	}
 	if (before.value == *after)
 		return;
+	Append(Entry{before, *after, 0, std::nullopt});
+}
+
+void EditorHistory::RecordCreation(zobId id)
+{
+	auto* object = ZobEntity::GetEntity<ZobObject>(id);
+	auto* parent = object ? object->GetParent() : nullptr;
+	if (!object || ZobEntity::GetType(id) != ZobEntity::type_scene ||
+		ZobEntity::GetSubType(id) != ZobEntity::subtype_zobOject ||
+		object->IsMarkedForDeletion() || !parent || parent->IsEditorObject() ||
+		parent->IsMarkedForDeletion() || object->GetName() == "root" ||
+		!object->GetComponents()->empty() || !object->GetChildren()->empty() ||
+		!HasStandardObjectVariables(object->GetVariablesExposer()))
+	{
+		DirectZob::LogWarning("Cannot record object creation; history cleared");
+		Clear();
+		return;
+	}
+	auto children = SceneChildren(parent);
+	if (children.empty() || children.back() != id)
+	{
+		DirectZob::LogWarning("Cannot record object creation with unexpected child order; history cleared");
+		Clear();
+		return;
+	}
+	auto beforeChildren = children;
+	beforeChildren.pop_back();
+	auto* physics = object->GetPhysicComponentNoConst();
+	auto* body = physics->GetRigidBody();
+	const auto transform = ReadTransform(object);
+	if (!IsFiniteTransform(transform) || !std::isfinite(*physics->GetMassAddress()) ||
+		!std::isfinite(body->getMass()) || body->getMass() <= 0 ||
+		*physics->GetBodyTypeAddress() != ZobPhysicComponent::eRigidBody_static ||
+		body->getType() != reactphysics3d::BodyType::STATIC)
+	{
+		DirectZob::LogWarning("Cannot record object creation with non-static or invalid physics; history cleared");
+		Clear();
+		return;
+	}
+	Creation creation{id, ParentId(parent), object->GetName(), transform, false, object->IsVisible(),
+		static_cast<int>(*physics->GetBodyTypeAddress()), *physics->GetActiveAddress(),
+		*physics->GetMassAddress(), body->getMass(), body->isActive(), static_cast<int>(body->getType()),
+		object->GetVariablesExposer()->GetWrappedVariables()->size(),
+		std::move(beforeChildren), std::move(children)};
+	Property property{Property::Owner::Entity, id, 0, ZobVariablesExposer::eWrapperType_unset,
+		"object creation", 0};
+	Append(Entry{std::move(property), 0, 0, std::move(creation)});
+}
+
+bool EditorHistory::DeleteSimpleObject(zobId id)
+{
+	auto* object = ZobEntity::GetEntity<ZobObject>(id);
+	auto* parent = object ? object->GetParent() : nullptr;
+	if (!object || ZobEntity::GetType(id) != ZobEntity::type_scene ||
+		ZobEntity::GetSubType(id) != ZobEntity::subtype_zobOject ||
+		!parent || parent->IsEditorObject() || parent->IsMarkedForDeletion() ||
+		HasMarkedObjects() || object->GetName() == "root" ||
+		!object->GetChildren()->empty() || !object->GetComponents()->empty() ||
+		!HasStandardObjectVariables(object->GetVariablesExposer()) || HasExternalReferences(object))
+	{
+		DirectZob::LogWarning("Object deletion is not supported by undo; history will be cleared");
+		return false;
+	}
+	const auto transform = ReadTransform(object);
+	auto* physics = object->GetPhysicComponentNoConst();
+	auto* body = physics->GetRigidBody();
+	if (!IsFiniteTransform(transform) || !std::isfinite(*physics->GetMassAddress()) ||
+		!std::isfinite(body->getMass()) || body->getMass() <= 0 ||
+		*physics->GetBodyTypeAddress() != ZobPhysicComponent::eRigidBody_static ||
+		body->getType() != reactphysics3d::BodyType::STATIC)
+	{
+		DirectZob::LogWarning("Object deletion with non-static or invalid physics is not supported by undo");
+		return false;
+	}
+	auto allChildren = *parent->GetChildren();
+	auto child = std::find(allChildren.begin(), allChildren.end(), object);
+	if (child == allChildren.end() || std::count(allChildren.begin(), allChildren.end(), object) != 1)
+	{
+		DirectZob::LogWarning("Cannot record deletion with an inconsistent hierarchy");
+		return false;
+	}
+	auto presentChildren = SceneChildren(parent);
+	auto uniqueChildren = presentChildren;
+	std::sort(uniqueChildren.begin(), uniqueChildren.end());
+	if (std::adjacent_find(uniqueChildren.begin(), uniqueChildren.end()) != uniqueChildren.end())
+	{
+		DirectZob::LogWarning("Cannot record deletion with duplicate children");
+		return false;
+	}
+	std::swap(*child, allChildren.back());
+	allChildren.pop_back();
+	std::vector<zobId> absentChildren;
+	for (auto* remaining : allChildren)
+	{
+		if (!remaining->IsEditorObject())
+			absentChildren.push_back(remaining->GetIdValue());
+	}
+	Creation deletion{id, ParentId(parent), object->GetName(), transform, true, object->IsVisible(),
+		static_cast<int>(*physics->GetBodyTypeAddress()), *physics->GetActiveAddress(),
+		*physics->GetMassAddress(), body->getMass(), body->isActive(), static_cast<int>(body->getType()),
+		object->GetVariablesExposer()->GetWrappedVariables()->size(),
+		std::move(absentChildren), std::move(presentChildren)};
+	Property property{Property::Owner::Entity, id, 0, ZobVariablesExposer::eWrapperType_unset,
+		"object deletion", 0};
+	RemoveRecordedObject(id);
+	Append(Entry{std::move(property), 0, 0, std::move(deletion)});
+	return true;
+}
+
+void EditorHistory::Append(Entry entry)
+{
 	while (m_entries.size() > m_position)
 	{
 		m_bytes -= m_entries.back().bytes;
@@ -433,10 +630,13 @@ void EditorHistory::Record(const Property& before)
 		m_entries.erase(m_entries.begin());
 		--m_position;
 	}
-	m_entries.push_back(Entry{before, *after, 0});
-	auto& entry = m_entries.back();
-	entry.bytes = entry.before.name.capacity() + 1 + ValueBytes(entry.before.value) + ValueBytes(entry.after);
-	m_bytes += entry.bytes;
+	m_entries.push_back(std::move(entry));
+	auto& stored = m_entries.back();
+	stored.bytes = stored.before.name.capacity() + 1 + ValueBytes(stored.before.value) + ValueBytes(stored.after);
+	if (stored.creation)
+		stored.bytes += stored.creation->name.capacity() + 1 +
+			(stored.creation->beforeChildren.capacity() + stored.creation->afterChildren.capacity()) * sizeof(zobId);
+	m_bytes += stored.bytes;
 	++m_position;
 	const size_t fixedBytes = sizeof(EditorHistory) + m_entries.capacity() * sizeof(Entry);
 	while (m_entries.size() > 1 && (fixedBytes > MaxBytes || m_bytes > MaxBytes - fixedBytes))
@@ -447,13 +647,15 @@ void EditorHistory::Record(const Property& before)
 	}
 	if (fixedBytes > MaxBytes || m_bytes > MaxBytes - fixedBytes)
 	{
-		DirectZob::LogWarning("Edit for %s exceeds history memory limit; history cleared", before.name.c_str());
+		DirectZob::LogWarning("Edit exceeds history memory limit; history cleared");
 		Clear();
 	}
 }
 
 bool EditorHistory::Apply(const Entry& entry, bool undo)
 {
+	if (entry.creation)
+		return ApplyCreation(*entry.creation, undo);
 	const auto current = ReadProperty(entry.before);
 	const Value& expected = undo ? entry.after : entry.before.value;
 	if (!current || !(*current == expected) || !WriteProperty(entry.before, undo ? entry.before.value : entry.after))
@@ -463,6 +665,117 @@ bool EditorHistory::Apply(const Entry& entry, bool undo)
 		return false;
 	}
 	return true;
+}
+
+bool EditorHistory::ApplyCreation(const Creation& creation, bool undo)
+{
+	auto* parent = FindParent(creation.parent);
+	auto* object = ZobEntity::GetEntity<ZobObject>(creation.id);
+	const bool remove = undo != creation.deletion;
+	const auto fail = [undo, &creation]()
+	{
+		DirectZob::LogError("Cannot %s object %s: the object, parent, references or child order changed",
+			undo ? "undo" : "redo", creation.deletion ? "deletion" : "creation");
+		return false;
+	};
+	if (!parent || parent->IsEditorObject() || parent->IsMarkedForDeletion() || HasMarkedObjects() ||
+		SceneChildren(parent) != (remove ? creation.afterChildren : creation.beforeChildren))
+		return fail();
+	if (remove)
+	{
+		if (!object || object->GetParent() != parent || object->IsMarkedForDeletion() ||
+			object->GetName() != creation.name || object->IsVisible() != creation.visible ||
+			!object->GetChildren()->empty() || !object->GetComponents()->empty() ||
+			object->GetVariablesExposer()->GetWrappedVariables()->size() != creation.variableCount ||
+			!HasStandardObjectVariables(object->GetVariablesExposer()) ||
+			!(ReadTransform(object) == creation.transform) || HasExternalReferences(object))
+			return fail();
+		auto* physics = object->GetPhysicComponentNoConst();
+		auto* body = physics->GetRigidBody();
+		if (static_cast<int>(*physics->GetBodyTypeAddress()) != creation.bodyType ||
+			*physics->GetActiveAddress() != creation.active || *physics->GetMassAddress() != creation.mass ||
+			body->getMass() != creation.rigidMass || body->isActive() != creation.rigidActive ||
+			static_cast<int>(body->getType()) != creation.rigidType)
+			return fail();
+		RemoveRecordedObject(creation.id);
+		SetSceneChildOrder(parent, creation.beforeChildren);
+		return true;
+	}
+	if (ZobEntity::GetEntity<ZobEntity>(creation.id))
+		return fail();
+	auto expectedChildren = creation.afterChildren;
+	auto absentChildren = creation.beforeChildren;
+	expectedChildren.erase(std::remove(expectedChildren.begin(), expectedChildren.end(), creation.id), expectedChildren.end());
+	std::sort(expectedChildren.begin(), expectedChildren.end());
+	std::sort(absentChildren.begin(), absentChildren.end());
+	if (expectedChildren != absentChildren ||
+		std::count(creation.afterChildren.begin(), creation.afterChildren.end(), creation.id) != 1 ||
+		std::adjacent_find(expectedChildren.begin(), expectedChildren.end()) != expectedChildren.end())
+		return fail();
+	for (zobId id : creation.afterChildren)
+	{
+		if (id == creation.id)
+			continue;
+		auto* child = ZobEntity::GetEntity<ZobObject>(id);
+		if (!child || child->GetParent() != parent)
+			return fail();
+	}
+	object = DirectZob::GetInstance()->GetZobObjectManager()->CreateZobObjectWithId(
+		parent, creation.name, creation.id);
+	if (!object)
+		return fail();
+	auto* physics = object->GetPhysicComponentNoConst();
+	if (object->GetVariablesExposer()->GetWrappedVariables()->size() != creation.variableCount ||
+		!HasStandardObjectVariables(object->GetVariablesExposer()))
+	{
+		RemoveRecordedObject(creation.id);
+		return fail();
+	}
+	object->SetName(creation.name);
+	WriteTransform(object, creation.transform);
+	*physics->GetBodyTypeAddress() = static_cast<ZobPhysicComponent::eRigidBodyType>(creation.bodyType);
+	*physics->GetActiveAddress() = creation.active;
+	*physics->GetMassAddress() = creation.mass;
+	auto* body = physics->GetRigidBody();
+	body->setType(static_cast<reactphysics3d::BodyType>(creation.rigidType));
+	body->setMass(creation.rigidMass);
+	body->setIsActive(creation.rigidActive);
+	object->SetVisible(creation.visible, false);
+	SetSceneChildOrder(parent, creation.afterChildren);
+	return true;
+}
+
+void EditorHistory::RemoveRecordedObject(zobId id)
+{
+	m_removingId = id;
+	auto* objects = DirectZob::GetInstance()->GetZobObjectManager();
+	objects->RemoveZobObject(ZobEntity::GetEntity<ZobObject>(id));
+	objects->DeleteMarkedObjects();
+	m_removingId = 0;
+}
+
+zobId EditorHistory::UndoRemovalTarget() const
+{
+	return CanUndo() && m_entries[m_position - 1].creation && !m_entries[m_position - 1].creation->deletion
+		? m_entries[m_position - 1].creation->id : 0;
+}
+
+zobId EditorHistory::UndoRestorationTarget() const
+{
+	return CanUndo() && m_entries[m_position - 1].creation && m_entries[m_position - 1].creation->deletion
+		? m_entries[m_position - 1].creation->id : 0;
+}
+
+zobId EditorHistory::RedoRemovalTarget() const
+{
+	return CanRedo() && m_entries[m_position].creation && m_entries[m_position].creation->deletion
+		? m_entries[m_position].creation->id : 0;
+}
+
+zobId EditorHistory::RedoRestorationTarget() const
+{
+	return CanRedo() && m_entries[m_position].creation && !m_entries[m_position].creation->deletion
+		? m_entries[m_position].creation->id : 0;
 }
 
 bool EditorHistory::Undo()

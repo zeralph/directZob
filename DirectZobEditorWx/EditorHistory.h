@@ -84,26 +84,56 @@ public:
 	std::optional<Property> CaptureVisibility(zobId id) const;
 	std::optional<Property> CaptureParent(zobId id, zobId otherParentId) const;
 	void Record(const Property& before);
+	void RecordCreation(zobId id);
+	bool DeleteSimpleObject(zobId id);
 	bool Undo();
 	bool Redo();
+	zobId UndoRemovalTarget() const;
+	zobId UndoRestorationTarget() const;
+	zobId RedoRemovalTarget() const;
+	zobId RedoRestorationTarget() const;
+	bool IsRemovingRecordedObject(zobId id) const { return id && m_removingId == id; }
 	bool CanUndo() const { return m_position > 0; }
 	bool CanRedo() const { return m_position < m_entries.size(); }
 	void Clear();
 
 private:
+	struct Creation
+	{
+		zobId id;
+		zobId parent;
+		std::string name;
+		TransformValue transform;
+		bool deletion;
+		bool visible;
+		int bodyType;
+		bool active;
+		float mass;
+		float rigidMass;
+		bool rigidActive;
+		int rigidType;
+		size_t variableCount;
+		std::vector<zobId> beforeChildren;
+		std::vector<zobId> afterChildren;
+	};
 	struct Entry
 	{
 		Property before;
 		Value after;
 		size_t bytes;
+		std::optional<Creation> creation;
 	};
 	const ZobVariablesExposer::wrapperData* Resolve(const Property& property) const;
 	static std::optional<Value> Read(const ZobVariablesExposer::wrapperData& variable);
 	static bool Write(const ZobVariablesExposer::wrapperData& variable, const Value& value);
 	std::optional<Value> ReadProperty(const Property& property) const;
 	bool WriteProperty(const Property& property, const Value& value) const;
+	void Append(Entry entry);
 	bool Apply(const Entry& entry, bool undo);
+	bool ApplyCreation(const Creation& creation, bool undo);
+	void RemoveRecordedObject(zobId id);
 	std::vector<Entry> m_entries;
 	size_t m_position = 0;
 	size_t m_bytes = 0;
+	zobId m_removingId = 0;
 };

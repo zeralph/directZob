@@ -44,6 +44,7 @@ public:
     std::optional<EditorHistory::Property> BeginPropertyEdit(const ZobVariablesExposer::wrapperData& variable);
     std::optional<EditorHistory::Property> BeginTransformEdit(zobId id);
     void                        EndPropertyEdit(const std::optional<EditorHistory::Property>& before, bool changed);
+    void                        RecordObjectCreation(zobId id);
     void                        OnUnrecordedChange();
     static void                 OnNewScene();
     static void                 FlushLog();

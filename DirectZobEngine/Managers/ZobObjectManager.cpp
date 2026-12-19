@@ -51,6 +51,25 @@ ZobObject* ZobObjectManager::CreateZobObject(ZobObject* parent, std::string& nam
 	return new ZobObject(ZobEntity::type_scene, ZobEntity::subtype_zobOject, name, parent);
 }
 
+ZobObject* ZobObjectManager::CreateZobObjectWithId(ZobObject* parent, const std::string& name, zobId id)
+{
+	if (ZobEntity::GetType(id) != ZobEntity::type_scene ||
+		ZobEntity::GetSubType(id) != ZobEntity::subtype_zobOject ||
+		ZobEntity::GetEntity<ZobEntity>(id))
+	{
+		DirectZob::LogError("Cannot create scene object with unavailable or invalid id %llu", id);
+		return nullptr;
+	}
+	if (!parent)
+		parent = m_rootObject;
+	if (parent->IsEditorObject() || parent->IsMarkedForDeletion() || name == "root")
+	{
+		DirectZob::LogError("Cannot create scene object with the requested parent or name");
+		return nullptr;
+	}
+	return new ZobObject(id, name, parent);
+}
+
 void ZobObjectManager::RemoveZobObject(ZobObject* z)
 {
 	if (m_onRemoveObjectCb)

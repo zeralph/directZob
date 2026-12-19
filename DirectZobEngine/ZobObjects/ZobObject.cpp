@@ -15,6 +15,17 @@ static int sObjectNumber = 0;
 ZobObject::ZobObject(ZobType t, ZobSubType s, const std::string& name, ZobObject* parent /*= NULL*/)
 	:ZobEntity(t,s)
 {
+	InitNewObject(name, parent);
+}
+
+ZobObject::ZobObject(zobId id, const std::string& name, ZobObject* parent)
+	:ZobEntity(id)
+{
+	InitNewObject(name, parent);
+}
+
+void ZobObject::InitNewObject(const std::string& name, ZobObject* parent)
+{
 	SET_CLASS_AND_NAME
 	DirectZob::LogInfo("ZobObject %s creation", name.c_str()); 
 	DirectZob::AddIndent();

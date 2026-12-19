@@ -30,6 +30,7 @@ public:
 	void											GetZobObjectList(std::string &s) const;
 	ZobObject*										GetRootObject() { return m_rootObject;  }
 	ZobObject*										CreateZobObject(ZobObject* parent, std::string& name);
+	ZobObject*										CreateZobObjectWithId(ZobObject* parent, const std::string& name, zobId id);
 	void											RemoveZobObject(ZobObject* z);
 	void											UnloadAll();
 	bool											Reparent(ZobObject* o, ZobObject* parent);

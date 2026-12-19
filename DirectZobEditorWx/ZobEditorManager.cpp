@@ -1053,7 +1053,7 @@ void ZobEditorManager::AddObject()
 		std::string n = d->GetName();
 		std::lock_guard<std::recursive_mutex> lock(MainWindowInterface::GetInstance()->GetEngineMutex());
 		m_selectedObject = DirectZob::GetInstance()->GetZobObjectManager()->CreateZobObject(m_selectedObject, n);
-		MainWindowInterface::GetInstance()->OnUnrecordedChange();
+		MainWindowInterface::GetInstance()->RecordObjectCreation(m_selectedObject->GetIdValue());
 	}
 }
 

@@ -432,6 +432,193 @@ public:
         return ok;
     }
 
+    bool TestCreationHistory()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        m_history.Clear();
+        auto* objects = m_directZob->GetZobObjectManager();
+        std::string parentName = "P0CreationParent";
+        std::string siblingName = "P0CreationSibling";
+        std::string objectName = "P0Created";
+        auto* parent = objects->CreateZobObject(nullptr, parentName);
+        auto* sibling = objects->CreateZobObject(parent, siblingName);
+        auto* object = objects->CreateZobObject(parent, objectName);
+        const zobId id = object->GetIdValue();
+        RecordObjectCreation(id);
+        if (!m_history.CanUndo() || !m_editor->SetSelectedObject(object))
+            return false;
+        const ZobVariablesExposer::wrapperData* name = nullptr;
+        for (const auto& variable : *object->GetVariablesExposer()->GetWrappedVariables())
+        {
+            if (variable.name == "Name")
+                name = &variable;
+        }
+        if (!name)
+            return false;
+        auto before = m_history.Capture(*name);
+        object->SetName("P0Renamed");
+        if (before)
+            m_history.Record(*before);
+        wxCommandEvent event;
+        OnUndo(event);
+        bool ok = before && object->GetName() == objectName && m_history.UndoRemovalTarget() == id;
+
+        ZobObject* reference = object;
+        sibling->GetVariablesExposer()->WrapEntity("Creation reference", &reference, nullptr, false, false);
+        m_editor->SetSelectedObject(nullptr);
+        ok = ok && !m_history.Undo() && ZobEntity::GetEntity<ZobObject>(id) == object &&
+            reference == object && m_history.UndoRemovalTarget() == id;
+        reference = nullptr;
+        std::string childName = "P0UnexpectedChild";
+        auto* child = objects->CreateZobObject(object, childName);
+        ok = ok && !m_history.Undo() && ZobEntity::GetEntity<ZobObject>(id) == object;
+        delete child;
+        ok = ok && m_editor->SetSelectedObject(object);
+        OnUndo(event);
+        ok = ok && !ZobEntity::GetEntity<ZobObject>(id) && !m_editor->GetSelectedObject() &&
+            parent->GetNbChildren() == 1 && parent->GetChild(0) == sibling &&
+            m_history.RedoRestorationTarget() == id;
+        auto* collision = objects->CreateZobObjectWithId(nullptr, "P0Collision", id);
+        ok = ok && collision && !m_history.Redo() && ZobEntity::GetEntity<ZobObject>(id) == collision &&
+            m_history.RedoRestorationTarget() == id;
+        delete collision;
+        OnRedo(event);
+        object = ZobEntity::GetEntity<ZobObject>(id);
+        ok = ok && object && object->GetName() == objectName && object->GetParent() == parent &&
+            m_editor->GetSelectedObject() == object && parent->GetChild(0) == sibling;
+        OnRedo(event);
+        ok = ok && object && object->GetName() == "P0Renamed";
+        OnUndo(event);
+        OnUndo(event);
+        std::string branchName = "P0CreationBranch";
+        auto* branch = objects->CreateZobObject(parent, branchName);
+        const zobId branchId = branch->GetIdValue();
+        RecordObjectCreation(branchId);
+        ok = ok && !m_history.CanRedo() && m_history.UndoRemovalTarget() == branchId;
+        OnUndo(event);
+        ok = ok && !ZobEntity::GetEntity<ZobObject>(branchId);
+        m_editor->SetSelectedObject(nullptr);
+        objects->RemoveZobObject(parent);
+        objects->DeleteMarkedObjects();
+        m_history.Clear();
+        return ok;
+    }
+
+    bool TestSimpleDeletionHistory()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        m_history.Clear();
+        auto* objects = m_directZob->GetZobObjectManager();
+        std::string parentName = "P0DeletionParent";
+        std::string firstName = "P0DeletionFirst";
+        std::string targetName = "P0DeletionTarget";
+        std::string lastName = "P0DeletionLast";
+        auto* parent = objects->CreateZobObject(nullptr, parentName);
+        auto* first = objects->CreateZobObject(parent, firstName);
+        auto* target = objects->CreateZobObject(parent, targetName);
+        auto* last = objects->CreateZobObject(parent, lastName);
+        objects->CreateEditorZobObject(parent);
+        target->SetLocalPosition(2.5f, -3.25f, 4.75f);
+        target->SetLocalRotation(12.5f, 27.5f, -31.0f, false);
+        target->SetLocalScale(2, 3, 4);
+        target->SetVisible(false, false);
+        auto* physics = target->GetPhysicComponentNoConst();
+        *physics->GetMassAddress() = 500;
+        ZobPhysicComponent::UpdateProperties(target->GetIdValue());
+        const zobId id = target->GetIdValue();
+        const auto transform = m_history.CaptureTransform(id);
+        if (!transform || !m_editor->SetSelectedObject(target))
+            return false;
+        wxCommandEvent event;
+        OnTreeMenuRemove(event);
+        bool ok = !ZobEntity::GetEntity<ZobObject>(id) && m_history.UndoRestorationTarget() == id;
+        OnUndo(event);
+        target = ZobEntity::GetEntity<ZobObject>(id);
+        auto restoredTransform = m_history.CaptureTransform(id);
+        ok = ok && target && restoredTransform && restoredTransform->value == transform->value &&
+            !target->IsVisible() && target->GetParent() == parent &&
+            *target->GetPhysicComponentNoConst()->GetMassAddress() == 500 &&
+            target->GetPhysicComponentNoConst()->GetRigidBody()->getMass() == 500 &&
+            m_editor->GetSelectedObject() == target;
+        auto sceneOrder = [&]()
+        {
+            std::vector<zobId> result;
+            for (auto* child : *parent->GetChildren())
+                if (!child->IsEditorObject())
+                    result.push_back(child->GetIdValue());
+            return result;
+        };
+        const std::vector<zobId> originalOrder{first->GetIdValue(), id, last->GetIdValue()};
+        ok = ok && sceneOrder() == originalOrder;
+        OnRedo(event);
+        ok = ok && !ZobEntity::GetEntity<ZobObject>(id) && m_history.CanUndo();
+        OnUndo(event);
+        target = ZobEntity::GetEntity<ZobObject>(id);
+        ok = ok && target && sceneOrder() == originalOrder && !target->IsVisible();
+
+        ZobObject* reference = target;
+        first->GetVariablesExposer()->WrapEntity("Deletion reference", &reference, nullptr, false, false);
+        OnTreeMenuRemove(event);
+        ok = ok && !ZobEntity::GetEntity<ZobObject>(id) && reference == nullptr &&
+            !m_history.CanUndo() && !m_history.CanRedo();
+        m_editor->SetSelectedObject(nullptr);
+        objects->RemoveZobObject(parent);
+        objects->DeleteMarkedObjects();
+        m_history.Clear();
+        return ok;
+    }
+
+    bool TestSimpleDuplicationHistory()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        m_history.Clear();
+        auto* objects = m_directZob->GetZobObjectManager();
+        std::string parentName = "P0DuplicateParent";
+        std::string sourceName = "P0DuplicateSource";
+        auto* parent = objects->CreateZobObject(nullptr, parentName);
+        auto* source = objects->CreateZobObject(parent, sourceName);
+        source->SetLocalPosition(3, -2, 4);
+        source->SetLocalRotation(5, 15, 25, false);
+        source->SetLocalScale(2, 3, 4);
+        if (!m_editor->SetSelectedObject(source))
+            return false;
+        wxCommandEvent event;
+        OnTreeMenuDuplicate(event);
+        auto* duplicate = m_editor->GetSelectedObject();
+        if (!duplicate || duplicate == source)
+            return false;
+        const zobId id = duplicate->GetIdValue();
+        const std::string name = duplicate->GetName();
+        const auto transform = m_history.CaptureTransform(id);
+        bool ok = transform && m_history.UndoRemovalTarget() == id;
+        OnUndo(event);
+        ok = ok && !ZobEntity::GetEntity<ZobObject>(id) && source->GetParent() == parent &&
+            m_history.RedoRestorationTarget() == id;
+        OnRedo(event);
+        duplicate = ZobEntity::GetEntity<ZobObject>(id);
+        const auto restored = m_history.CaptureTransform(id);
+        ok = ok && duplicate && duplicate->GetName() == name && duplicate->GetParent() == parent &&
+            restored && restored->value == transform->value && m_editor->GetSelectedObject() == duplicate;
+
+        m_editor->SetSelectedObject(source);
+        std::string childName = "P0DuplicateChild";
+        auto* child = objects->CreateZobObject(source, childName);
+        ZobFilePath meshFile("P0DuplicateMesh", "DirectZobEngine_unittests/fixtures/p0/", "other.obj", true);
+        auto* mesh = child->LoadMesh(meshFile, false);
+        ok = ok && mesh && mesh->GetMesh();
+        OnTreeMenuDuplicate(event);
+        auto* complexDuplicate = m_editor->GetSelectedObject();
+        auto* duplicateChild = complexDuplicate ? complexDuplicate->GetChild(childName) : nullptr;
+        auto* duplicateMesh = duplicateChild ? duplicateChild->GetComponent<ZobComponentMesh>() : nullptr;
+        ok = ok && duplicateMesh && duplicateMesh->GetMesh() &&
+            !m_history.CanUndo() && !m_history.CanRedo();
+        m_editor->SetSelectedObject(nullptr);
+        objects->RemoveZobObject(parent);
+        objects->DeleteMarkedObjects();
+        m_history.Clear();
+        return ok;
+    }
+
     bool TestReparentHistory()
     {
         std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
@@ -657,7 +844,25 @@ public:
         object->SetParent(ZobEntity::GetEntity<ZobObject>(parentId));
         if (beforeParent)
             m_history.Record(*beforeParent);
-        return ok && before && beforeBody && beforeTransform && beforeParent && m_history.CanUndo();
+        std::string visibilityName = "P0StopVisibility";
+        auto* visibilityObject = m_directZob->GetZobObjectManager()->CreateZobObject(nullptr, visibilityName);
+        ZobFilePath firstFile("P0StopTriangle", "DirectZobEngine_unittests/fixtures/p0/", "triangle.obj", true);
+        ZobFilePath secondFile("P0StopOther", "DirectZobEngine_unittests/fixtures/p0/", "other.obj", true);
+        auto* firstMesh = visibilityObject->LoadMesh(firstFile, false);
+        auto* secondMesh = visibilityObject->LoadMesh(secondFile, false);
+        if (!firstMesh || !secondMesh || !firstMesh->GetMesh() || !secondMesh->GetMesh())
+            return false;
+        visibilityId = visibilityObject->GetIdValue();
+        firstMeshId = firstMesh->GetIdValue();
+        secondMeshId = secondMesh->GetIdValue();
+        firstMesh->SetVisible(false);
+        auto beforeVisibility = m_history.CaptureVisibility(visibilityId);
+        visibilityObject->SetVisible(false, false);
+        if (beforeVisibility)
+            m_history.Record(*beforeVisibility);
+        return ok && before && beforeBody && beforeTransform && beforeParent && beforeVisibility &&
+            m_history.Undo() && visibilityObject->IsVisible() && !firstMesh->GetMesh()->IsVisible() &&
+            secondMesh->GetMesh()->IsVisible() && m_history.CanRedo();
     }
 
     bool TestHistoryColorAndBudget()
@@ -777,13 +982,24 @@ public:
             return false;
         auto* physics = keep->GetPhysicComponentNoConst();
         auto* parent = ZobEntity::GetEntity<ZobObject>(parentId);
+        auto* visibilityObject = ZobEntity::GetEntity<ZobObject>(visibilityId);
+        auto* firstMesh = ZobEntity::GetEntity<ZobComponentMesh>(firstMeshId);
+        auto* secondMesh = ZobEntity::GetEntity<ZobComponentMesh>(secondMeshId);
         const auto check = [](bool condition, const char* step)
         {
             if (!condition)
                 std::cerr << "History after Stop failed: " << step << std::endl;
             return condition;
         };
-        return check(parent && keep->GetParent() == parent, "parent") &&
+        return check(visibilityObject && firstMesh && firstMesh->GetMesh() && secondMesh &&
+                secondMesh->GetMesh(), "visibility meshes") &&
+            check(visibilityObject->IsVisible() && !firstMesh->GetMesh()->IsVisible() &&
+                secondMesh->GetMesh()->IsVisible(), "visibility after stop") &&
+            check(m_history.Redo() && !visibilityObject->IsVisible() &&
+                !firstMesh->GetMesh()->IsVisible() && !secondMesh->GetMesh()->IsVisible(), "redo visibility after stop") &&
+            check(m_history.Undo() && visibilityObject->IsVisible() &&
+                !firstMesh->GetMesh()->IsVisible() && secondMesh->GetMesh()->IsVisible(), "undo visibility") &&
+            check(parent && keep->GetParent() == parent, "parent") &&
             check(*physics->GetBodyTypeAddress() == ZobPhysicComponent::eRigidBody_kinematic &&
                 physics->GetRigidBody()->getType() == reactphysics3d::BodyType::KINEMATIC, "body") &&
             check(m_history.CanUndo() && m_history.Undo(), "undo parent") &&
@@ -794,13 +1010,114 @@ public:
             check(m_history.Redo() && keep->GetLocalPosition().x == 1, "redo position") &&
             check(m_history.Redo() && *physics->GetBodyTypeAddress() == ZobPhysicComponent::eRigidBody_kinematic, "redo body") &&
             check(m_history.Redo(), "redo transform") &&
-            check(m_history.Redo() && keep->GetParent() == parent, "redo parent");
+            check(m_history.Redo() && keep->GetParent() == parent, "redo parent") &&
+            check(m_history.Redo() && !visibilityObject->IsVisible() &&
+                !firstMesh->GetMesh()->IsVisible() && !secondMesh->GetMesh()->IsVisible(), "redo visibility");
+    }
+
+    bool PrepareCreationAfterStop()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        m_history.Clear();
+        std::string name = "P0CreatedAfterStop";
+        auto* object = m_directZob->GetZobObjectManager()->CreateZobObject(nullptr, name);
+        creationId = object->GetIdValue();
+        RecordObjectCreation(creationId);
+        return m_history.UndoRemovalTarget() == creationId && m_editor->SetSelectedObject(object);
+    }
+
+    bool TestCreationAfterStop()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        auto* original = ZobEntity::GetEntity<ZobObject>(creationId);
+        if (!original || m_editor->GetSelectedObject() != original || m_history.UndoRemovalTarget() != creationId)
+            return false;
+        wxCommandEvent event;
+        OnUndo(event);
+        if (ZobEntity::GetEntity<ZobObject>(creationId) || m_history.RedoRestorationTarget() != creationId)
+            return false;
+        OnRedo(event);
+        auto* restored = ZobEntity::GetEntity<ZobObject>(creationId);
+        return restored && restored->GetName() == "P0CreatedAfterStop" &&
+            m_editor->GetSelectedObject() == restored;
+    }
+
+    bool PrepareDeletionAfterStop()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        m_history.Clear();
+        std::string name = "P0DeletedAfterStop";
+        auto* object = m_directZob->GetZobObjectManager()->CreateZobObject(nullptr, name);
+        deletionId = object->GetIdValue();
+        object->SetLocalPosition(3, 4, 5);
+        if (!m_editor->SetSelectedObject(object))
+            return false;
+        wxCommandEvent event;
+        OnTreeMenuRemove(event);
+        return !ZobEntity::GetEntity<ZobObject>(deletionId) &&
+            m_history.UndoRestorationTarget() == deletionId;
+    }
+
+    bool TestDeletionAfterStop()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        if (m_history.UndoRestorationTarget() != deletionId)
+            return false;
+        wxCommandEvent event;
+        OnUndo(event);
+        auto* restored = ZobEntity::GetEntity<ZobObject>(deletionId);
+        if (!restored || restored->GetName() != "P0DeletedAfterStop" ||
+            restored->GetLocalPosition() != ZobVector3(3, 4, 5) || m_editor->GetSelectedObject() != restored)
+            return false;
+        OnRedo(event);
+        return !ZobEntity::GetEntity<ZobObject>(deletionId) &&
+            m_history.UndoRestorationTarget() == deletionId;
+    }
+
+    bool PrepareDuplicationAfterStop()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        m_history.Clear();
+        std::string name = "P0SourceAfterStop";
+        auto* source = m_directZob->GetZobObjectManager()->CreateZobObject(nullptr, name);
+        if (!m_editor->SetSelectedObject(source))
+            return false;
+        wxCommandEvent event;
+        OnTreeMenuDuplicate(event);
+        auto* duplicate = m_editor->GetSelectedObject();
+        if (!duplicate || duplicate == source)
+            return false;
+        duplicationId = duplicate->GetIdValue();
+        return m_history.UndoRemovalTarget() == duplicationId;
+    }
+
+    bool TestDuplicationAfterStop()
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_engineMutex);
+        if (!ZobEntity::GetEntity<ZobObject>(duplicationId) ||
+            m_history.UndoRemovalTarget() != duplicationId)
+            return false;
+        wxCommandEvent event;
+        OnUndo(event);
+        if (ZobEntity::GetEntity<ZobObject>(duplicationId) ||
+            m_history.RedoRestorationTarget() != duplicationId)
+            return false;
+        OnRedo(event);
+        auto* duplicate = ZobEntity::GetEntity<ZobObject>(duplicationId);
+        return duplicate && duplicate->GetName() == "P0SourceAfterStop_duplicate" &&
+            m_editor->GetSelectedObject() == duplicate;
     }
 
 private:
     zobId keepId = 0;
     zobId deletedId = 0;
     zobId parentId = 0;
+    zobId visibilityId = 0;
+    zobId firstMeshId = 0;
+    zobId secondMeshId = 0;
+    zobId creationId = 0;
+    zobId deletionId = 0;
+    zobId duplicationId = 0;
 };
 
 class EditorP0TestApp : public wxApp
@@ -817,7 +1134,9 @@ public:
         window->Show();
         if (!window->TestObjectRemoval() || !window->TestInspectorControls() ||
             !window->TestInspectorTransforms() || !window->TestHistoryColorAndBudget() ||
-            !window->TestVisibilityHistory() || !window->TestReparentHistory() ||
+            !window->TestVisibilityHistory() || !window->TestCreationHistory() ||
+            !window->TestSimpleDeletionHistory() || !window->TestSimpleDuplicationHistory() ||
+            !window->TestReparentHistory() ||
             !window->TestGizmoHistory() || !window->TestWireframeShortcut())
         {
             Fail("object removal or inspector controls failed");
@@ -905,6 +1224,15 @@ private:
                 return Fail("Stop did not restore the scene");
             if (!window->TestHistoryAfterStop())
                 return Fail("undo history did not survive Play/Stop");
+            if (!window->PrepareCreationAfterStop() || !window->Play() ||
+                !window->Stop() || !window->TestCreationAfterStop())
+                return Fail("creation history did not survive Play/Stop");
+            if (!window->PrepareDeletionAfterStop() || !window->Play() ||
+                !window->Stop() || !window->TestDeletionAfterStop())
+                return Fail("deletion history did not survive Play/Stop");
+            if (!window->PrepareDuplicationAfterStop() || !window->Play() ||
+                !window->Stop() || !window->TestDuplicationAfterStop())
+                return Fail("duplication history did not survive Play/Stop");
             std::cout << "Editor P0: Play/Pause/Stop passed" << std::endl;
             result = 0;
             timer.Stop();

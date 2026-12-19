@@ -19,6 +19,7 @@ public:
 	{
 		TiXmlDocument document;
 		std::map<zobId, bool> visibility;
+		std::map<zobId, bool> meshVisibility;
 		zobId activeCamera = 0;
 	};
 	
