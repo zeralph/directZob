@@ -1,3 +1,16 @@
+Macos Editor : [![Macos Editor](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_macos_Editor-Build?branchName=cmake_transition)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=cmake_transition)
+
+Linux Editor : [![Linux Editor](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_linux_Editor-Build?branchName=cmake_transition)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=cmake_transition)
+
+Windows Editor : [![Windows Editor](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_windows_Editor-Build?branchName=cmake_transition)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=cmake_transition)
+
+Macos : [![Macos](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_macos_Build?branchName=cmake_transition)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=cmake_transition)
+
+Linux : [![Linux](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_linux_Build?branchName=cmake_transition)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=cmake_transition)
+
+Windows : [![Windows](https://dev.azure.com/zeralph/DirectZob/_apis/build/status/azure_windows_Build?branchName=cmake_transition)](https://dev.azure.com/zeralph/DirectZob/_build/latest?definitionId=6&branchName=cmake_transition)
+
+
 # directZob
 
 A software 3D engine and wxWidgets editor.
